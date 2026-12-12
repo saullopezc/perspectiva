@@ -77,7 +77,10 @@ def png_parches():
     filas = b""
     for y in range(H):
         filas += b"\0" + b"".join(bytes(PARCHES[(y // 10) * 8 + x // 10]) for x in range(W))
-    trozo = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+
+    def trozo(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+
     return (
         b"\x89PNG\r\n\x1a\n"
         + trozo(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
@@ -86,8 +89,12 @@ def png_parches():
     )
 
 
-cl = lambda v: 0 if v < 0 else 255 if v > 255 else v
-Y = lambda r, g, b: 0.299 * r + 0.587 * g + 0.114 * b
+def cl(v):
+    return 0 if v < 0 else min(v, 255)
+
+
+def Y(r, g, b):
+    return 0.299 * r + 0.587 * g + 0.114 * b
 
 
 def main():
@@ -113,14 +120,19 @@ def main():
         )
         pg.goto(HTML.as_uri())
         pg.wait_for_timeout(500)
-        abrir = lambda: pg.evaluate(
-            "() => document.querySelectorAll('details.bloque').forEach((d) => (d.open = true))"
-        )  # plegado = no visible
+
+        def abrir():
+            return pg.evaluate(
+                "() => document.querySelectorAll('details.bloque').forEach((d) => (d.open = true))"
+            )  # plegado = no visible
+
         abrir()
         pg.evaluate("""() => { window.__poner = (sel, v) => { const el = document.querySelector(sel);
             if (el.type === 'checkbox' || el.type === 'radio') el.checked = v; else el.value = v;
             el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }; }""")
-        poner = lambda k, v: pg.evaluate("([s, v]) => __poner(s, v)", [f"[data-p={k}]", v])
+
+        def poner(k, v):
+            return pg.evaluate("([s, v]) => __poner(s, v)", [f"[data-p={k}]", v])
 
         def cargar(nombre):
             pg.set_input_files(
@@ -218,9 +230,14 @@ def main():
             lambda r, g, b: (Y(2 * r, g, b),) * 3,
             {"gananciaR": "2", "saturacion": "0"},
         )
+
         # tono 90: conserva luma y modulo de croma (YIQ estandar NTSC), gira la croma 90 grados
-        I = lambda r, g, b: 0.596 * r - 0.274 * g - 0.322 * b
-        Q = lambda r, g, b: 0.211 * r - 0.523 * g + 0.312 * b
+        def yiq_i(r, g, b):
+            return 0.596 * r - 0.274 * g - 0.322 * b
+
+        def yiq_q(r, g, b):
+            return 0.211 * r - 0.523 * g + 0.312 * b
+
         for ang in (90, -90, 45):
             neutro()
             poner("tono", str(ang))
@@ -228,11 +245,13 @@ def main():
             peor_y, peor_a, usados = 0, 0, 0
             for i in range(e["w"] * e["h"]):
                 ent, sal = e["ent"][i * 3 : i * 3 + 3], e["sal"][i * 4 : i * 4 + 3]
-                if any(v in (0, 255) for v in sal) or math.hypot(I(*ent), Q(*ent)) < 20:
+                if any(v in (0, 255) for v in sal) or math.hypot(yiq_i(*ent), yiq_q(*ent)) < 20:
                     continue  # recortado o casi gris: el angulo no se puede medir
                 usados += 1
                 peor_y = max(peor_y, abs(Y(*ent) - Y(*sal)))
-                giro = math.degrees(math.atan2(Q(*sal), I(*sal)) - math.atan2(Q(*ent), I(*ent)))
+                giro = math.degrees(
+                    math.atan2(yiq_q(*sal), yiq_i(*sal)) - math.atan2(yiq_q(*ent), yiq_i(*ent))
+                )
                 peor_a = max(peor_a, abs((giro - ang + 180) % 360 - 180))
             caso(
                 "pixel",
@@ -338,7 +357,7 @@ def main():
                 a = estado()["sal"]
                 poner(ctl, v)
                 b = estado()["sal"]
-                dif = sum(abs(x - y) for x, y in zip(a, b)) / (W * H * 3)
+                dif = sum(abs(x - y) for x, y in zip(a, b, strict=True)) / (W * H * 3)
                 caso(
                     "interaccion",
                     f"{ctl}={v} sigue teniendo efecto con {filtro}",
@@ -375,7 +394,7 @@ def main():
             t = 0.6 if "temperatura" in aj else 0
             col = [
                 (r * g * (1 + 0.3 * t), gg, b * (1 - 0.3 * t))
-                for r, gg, b in zip(e["ent"][0::3], e["ent"][1::3], e["ent"][2::3])
+                for r, gg, b in zip(e["ent"][0::3], e["ent"][1::3], e["ent"][2::3], strict=True)
             ]
             f = estiramiento([c for p in col for c in p])
             malos = sum(
@@ -412,9 +431,11 @@ def main():
                 h["L"][min(255, max(0, round(Y(r, g, b))))] += 1
             return h
 
-        histo_js = lambda: pg.evaluate(
-            "() => ultimoHisto && ({R: Array.from(ultimoHisto.H.R), G: Array.from(ultimoHisto.H.G), B: Array.from(ultimoHisto.H.B), L: Array.from(ultimoHisto.H.L), e: ultimoHisto.e})"
-        )
+        def histo_js():
+            return pg.evaluate(
+                "() => ultimoHisto && ({R: Array.from(ultimoHisto.H.R), G: Array.from(ultimoHisto.H.G), B: Array.from(ultimoHisto.H.B), L: Array.from(ultimoHisto.H.L), e: ultimoHisto.e})"
+            )
+
         for nombre, aj in (
             ("neutro", {}),
             ("ganancia R 2", {"gananciaR": "2"}),
@@ -425,8 +446,8 @@ def main():
                 poner(k, v)
             e = estado()
             hj, hp = histo_js(), histo_py(e["sal"])
-            dif = {c: sum(abs(a - b) for a, b in zip(hj[c], hp[c])) for c in "RGB"}
-            difL = sum(abs(a - b) for a, b in zip(hj["L"], hp["L"]))
+            dif = {c: sum(abs(a - b) for a, b in zip(hj[c], hp[c], strict=True)) for c in "RGB"}
+            difL = sum(abs(a - b) for a, b in zip(hj["L"], hp["L"], strict=True))
             caso(
                 "histograma",
                 f"{nombre}: bins R, G, B = conteo independiente",
@@ -462,9 +483,12 @@ def main():
             abs(hj["e"]["G"]["alto"] - 100 * sum(1 for p in PARCHES if p[1] == 255) / 32) < 1e-6,
             hj["e"]["G"]["alto"],
         )
-        pinta = lambda: pg.evaluate(
-            "() => { const c = document.getElementById('histo'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; }"
-        )
+
+        def pinta():
+            return pg.evaluate(
+                "() => { const c = document.getElementById('histo'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; }"
+            )
+
         n1 = pinta()
         pg.check("#histoRef")
         pg.wait_for_timeout(100)
@@ -497,7 +521,7 @@ def main():
             "histograma",
             "imagen completa = conteo de los parches originales (sin la ganancia)",
             all(com[c] == esp[c] for c in "RGB"),
-            {c: sum(abs(a - b) for a, b in zip(com[c], esp[c])) for c in "RGB"},
+            {c: sum(abs(a - b) for a, b in zip(com[c], esp[c], strict=True)) for c in "RGB"},
         )
         caso(
             "histograma",

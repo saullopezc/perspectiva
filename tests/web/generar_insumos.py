@@ -40,7 +40,9 @@ def guardar_json(datos, ruta, **kw):  # cierra el fichero aunque falle la serial
 def fuente(familia, tam):
     """Fuente libre incluida en la herramienta (base64 en fuentes_libres.js)."""
     lista = json.loads(
-        re.search(r"RP\.FUENTES_LIBRES = (\[.*\]);", FUENTES_JS.read_text(encoding="utf-8"), re.S).group(1)
+        re.search(r"RP\.FUENTES_LIBRES = (\[.*\]);", FUENTES_JS.read_text(encoding="utf-8"), re.DOTALL).group(
+            1
+        )
     )
     f = next(x for x in lista if x["familia"] == familia)
     ruta = TMP / f["archivo"]
@@ -67,7 +69,7 @@ def rotulo(W=432, H=209):
         tam -= 2
     x = (W - sum(anchos)) / 2
     y = H * 0.56
-    for c, a in zip(texto, anchos):
+    for c, a in zip(texto, anchos, strict=True):
         if c != " ":
             d.text((x + a / 2, y), c, font=f2, fill=(16, 16, 16), anchor="mm")
         x += a
@@ -91,7 +93,7 @@ def fondo(w, h, semilla):
 
 def homografia(dst, src):
     A, b = [], []
-    for (x, y), (u, v) in zip(dst, src):
+    for (x, y), (u, v) in zip(dst, src, strict=True):
         A += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]
         b += [u, v]
     return np.append(np.linalg.solve(np.array(A, float), np.array(b, float)), 1).reshape(3, 3)
@@ -390,7 +392,10 @@ def estructura(d, base):
         "-i",
         "sine=frequency=440:sample_rate=48000:duration=2",
     ]
-    run = lambda *a: subprocess.run([*F, *a], check=True, cwd=d)
+
+    def run(*a):
+        return subprocess.run([*F, *a], check=True, cwd=d)
+
     run(
         *SRC,
         "-c:v",

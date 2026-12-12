@@ -69,11 +69,7 @@ def main(carpeta, imagen):
         caso(
             "uso", "una imagen se carga y se procesa (imagen completa)", pg.evaluate("() => limpia.width") > 0
         )
-        fuera = [
-            u
-            for u in peticiones
-            if not (u.startswith(origen) or u.startswith("blob:") or u.startswith("data:"))
-        ]
+        fuera = [u for u in peticiones if not (u.startswith((origen, "blob:", "data:")))]
         caso(
             "privacidad",
             "ninguna peticion sale del origen de la pagina",
@@ -89,7 +85,7 @@ def main(carpeta, imagen):
         caso(
             "textos",
             "lo que se ve no dice forense, pericial, perito, dictamen ni evidencia",
-            not re.search(r"forens|peric|perit|dictamen|evidencia", visible, re.I),
+            not re.search(r"forens|peric|perit|dictamen|evidencia", visible, re.IGNORECASE),
         )
         pg.click("#btnAyuda")
         pg.wait_for_timeout(200)
@@ -97,7 +93,8 @@ def main(carpeta, imagen):
         caso(
             "ayuda",
             "la ayuda abre y tampoco usa esos terminos",
-            "Manual de uso" in ay and not re.search(r"forens|peric|perit|dictamen|evidencia", ay, re.I),
+            "Manual de uso" in ay
+            and not re.search(r"forens|peric|perit|dictamen|evidencia", ay, re.IGNORECASE),
         )
         lic = pg.evaluate("""async () => { const enlaces = [...document.querySelectorAll('#ayudaCuerpo a[href^="fuentes/"]')].map(a => a.getAttribute('href'));
             const ok = []; for (const h of enlaces) ok.push((await fetch(h)).ok);
@@ -140,7 +137,7 @@ def main(carpeta, imagen):
             "el informe se descarga, tiene sus secciones y no usa esos terminos",
             "Archivos cargados" in t
             and "Registro JSON" in t
-            and not re.search(r"forens|peric|perit|dictamen|evidencia", t, re.I),
+            and not re.search(r"forens|peric|perit|dictamen|evidencia", t, re.IGNORECASE),
         )
         # boton Actualizar: primero al dia (la version incrustada coincide con version.json), luego una publicacion
         # nueva simulada (version.json interceptado): pregunta, avisa de lo que se pierde y recarga con ?v=<nueva>

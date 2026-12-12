@@ -61,11 +61,16 @@ def sesion(nav, img, meta, encaje_numero=None, encaje_guate=None):
         "(E) => { F0().esquinas = E.map(p => [...p]); dibujarFuente(); procesarYa(); }",
         meta["esquinas_SI_SD_ID_II"],
     )
-    poner = lambda sel, v: pg.evaluate(
-        "([s, v]) => { const el = document.querySelector(s); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }",
-        [sel, v],
-    )
-    texto = lambda sel: pg.text_content(sel)
+
+    def poner(sel, v):
+        return pg.evaluate(
+            "([s, v]) => { const el = document.querySelector(s); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }",
+            [sel, v],
+        )
+
+    def texto(sel):
+        return pg.text_content(sel)
+
     # 1) calibracion con texto conocido: REFERENCIA, claro sobre la franja azul
     poner("#negritaTxt", False)
     poner("#fuenteTxt", "Barlow Semi Condensed")

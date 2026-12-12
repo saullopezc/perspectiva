@@ -21,8 +21,8 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 WEB = RAIZ / "tools" / "web"
-PROHIBIDOS = re.compile(r"forens|peric|perit|dictamen|evidencia", re.I)
-RUTAS_EQUIPO = re.compile(r"/home/|_local/|__restriccion|C:\\\\Users", re.I)
+PROHIBIDOS = re.compile(r"forens|peric|perit|dictamen|evidencia", re.IGNORECASE)
+RUTAS_EQUIPO = re.compile(r"/home/|_local/|__restriccion|C:\\\\Users", re.IGNORECASE)
 LEEME = """Perspectiva — herramienta de navegador para analizar y mejorar imagenes y fotogramas de video.
 
 Publicar: subir el CONTENIDO de esta carpeta a cualquier alojamiento de paginas estaticas (servidor web propio,
@@ -119,10 +119,11 @@ def main():
                 f.name == "app.js" and "_local/fonts/fuentes_embebidas.js" in linea
             ):  # solo se pide en file:// (ver app.js)
                 problemas.append(f"{f.relative_to(destino)}:{n}: ruta del equipo: {linea.strip()[:100]}")
-    sumas = []
-    for f in sorted(destino.rglob("*")):
-        if f.is_file():
-            sumas.append(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.relative_to(destino).as_posix()}")
+    sumas = [
+        f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.relative_to(destino).as_posix()}"
+        for f in sorted(destino.rglob("*"))
+        if f.is_file()
+    ]
     (destino / "SHA256SUMS").write_text("\n".join(sumas) + "\n", encoding="utf-8")
     total = sum(f.stat().st_size for f in destino.rglob("*") if f.is_file())
     print(f"{len(sumas)} ficheros, {total / 1024:.0f} KiB -> {destino}")

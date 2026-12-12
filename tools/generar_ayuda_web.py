@@ -69,15 +69,15 @@ def convertir(md):
         lineas = lineas[lineas.index("---", 1) + 1 :]
     out, i, n = [], 0, len(lineas)
     while i < n:
-        l = lineas[i]
-        if not l.strip():
+        linea = lineas[i]
+        if not linea.strip():
             i += 1
-        elif m := re.match(r"^(#{1,4}) (.*)", l):
+        elif m := re.match(r"^(#{1,4}) (.*)", linea):
             nivel = min(6, len(m.group(1)) + 1)  # el titulo de la ventana de ayuda hace de h1
             ident = re.sub(r"[^a-z0-9]+", "-", m.group(2).lower()).strip("-")
             out.append(f"<h{nivel} id='ay-{ident}'>{en_linea(m.group(2))}</h{nivel}>")
             i += 1
-        elif l.startswith("|"):
+        elif linea.startswith("|"):
             filas = []
             while i < n and lineas[i].startswith("|"):
                 if not re.match(r"^\|[\s:|-]+\|$", lineas[i]):
@@ -91,7 +91,7 @@ def convertir(md):
                 + "".join("<tr>" + "".join(f"<td>{en_linea(c)}</td>" for c in f) + "</tr>" for f in cuerpo)
                 + "</table>"
             )
-        elif RE_ITEM.match(l):
+        elif RE_ITEM.match(linea):
             h, i = lista(lineas, i)
             out.append(h)
         else:

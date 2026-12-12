@@ -69,10 +69,13 @@ def main(muestras):
         pg.goto(HTML.as_uri())
         pg.wait_for_timeout(1200)
         pg.evaluate("() => document.querySelectorAll('#panel details.bloque').forEach(d => (d.open = true))")
-        poner = lambda sel, v: pg.evaluate(
-            "([s, v]) => { const el = document.querySelector(s); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }",
-            [sel, v],
-        )
+
+        def poner(sel, v):
+            return pg.evaluate(
+                "([s, v]) => { const el = document.querySelector(s); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }",
+                [sel, v],
+            )
+
         pg.set_input_files("#archivo", str(hostil))
         pg.wait_for_function(
             "() => document.getElementById('metaInfo').textContent.includes('MD5 ')", timeout=10000
@@ -102,7 +105,8 @@ def main(muestras):
         caso(
             "contenido",
             "aviso de documento de trabajo, sin terminos retirados (forense, pericial, perito, dictamen, evidencia)",
-            "documento de trabajo" in t and not re.search(r"forens|peric|perit|dictamen|evidencia", t, re.I),
+            "documento de trabajo" in t
+            and not re.search(r"forens|peric|perit|dictamen|evidencia", t, re.IGNORECASE),
         )
         caso(
             "contenido",
@@ -139,7 +143,7 @@ def main(muestras):
             re.search(r"interp</td><td>vecino</td><td><b>bicubica</b>", t) is not None,
         )
         caso("contenido", f"ranking por sintesis con la primera candidata ({top})", f"<b>{top}</b>" in t)
-        m = re.search(r'<pre id="registro">(.*?)</pre>', t, re.S)
+        m = re.search(r'<pre id="registro">(.*?)</pre>', t, re.DOTALL)
         reg = json.loads(html.unescape(m.group(1))) if m else {}
         caso(
             "registro",

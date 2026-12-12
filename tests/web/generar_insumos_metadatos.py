@@ -81,7 +81,10 @@ def main(salida):
     jpeg_exif(d / "exif_gps.jpg")
     e = Image.open(d / "exif_gps.jpg").getexif()
     g = e.get_ifd(0x8825)
-    dec = lambda t, r: (float(t[0]) + float(t[1]) / 60 + float(t[2]) / 3600) * (-1 if r in "SW" else 1)
+
+    def dec(t, r):
+        return (float(t[0]) + float(t[1]) / 60 + float(t[2]) / 3600) * (-1 if r in "SW" else 1)
+
     ref["exif_gps.jpg"] = {
         "Make": e[0x010F],
         "Model": e[0x0110],
@@ -95,7 +98,7 @@ def main(salida):
     png_textos(d / "textos.png")
     t = Image.open(d / "textos.png")
     t.load()
-    ref["textos.png"] = {k: v for k, v in t.text.items()}
+    ref["textos.png"] = dict(t.text.items())
     png_crc_alterado(d / "textos.png", d / "crc_alterado.png")
     im = imagen()
     im.info["comment"] = b"comentario GIF"

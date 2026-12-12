@@ -65,12 +65,18 @@ def main(dir_img):
         pg.goto(HTML.as_uri())
         pg.wait_for_timeout(1200)
         pg.evaluate("() => document.querySelectorAll('#panel details.bloque').forEach(x => (x.open = true))")
-        poner = lambda sel, v: pg.evaluate(
-            "([s, v]) => { const el = document.querySelector(s); if (el.type === 'checkbox' || el.type === 'radio') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }",
-            [sel, v],
-        )
-        espera = lambda: pg.wait_for_timeout(350)
-        modo = lambda m: (pg.click(f"label:has(input[name=modoGeo][value={m}])"), espera())
+
+        def poner(sel, v):
+            return pg.evaluate(
+                "([s, v]) => { const el = document.querySelector(s); if (el.type === 'checkbox' || el.type === 'radio') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }",
+                [sel, v],
+            )
+
+        def espera():
+            return pg.wait_for_timeout(350)
+
+        def modo(m):
+            return (pg.click(f"label:has(input[name=modoGeo][value={m}])"), espera())
 
         # ---------------- inicio: el panel se ve aunque la ultima vez se ocultara
         pg.evaluate(
@@ -151,12 +157,15 @@ def main(dir_img):
         espera()
         # recorte por dos clics
         modo("recorte")
-        clic = lambda x, y: pg.mouse.click(
-            *pg.evaluate(
-                "([x, y]) => { const r = cvF.getBoundingClientRect(), dp = devicePixelRatio || 1; const [u, v] = aCanvas(x, y); return [r.left + u / dp, r.top + v / dp]; }",
-                [x, y],
+
+        def clic(x, y):
+            return pg.mouse.click(
+                *pg.evaluate(
+                    "([x, y]) => { const r = cvF.getBoundingClientRect(), dp = devicePixelRatio || 1; const [u, v] = aCanvas(x, y); return [r.left + u / dp, r.top + v / dp]; }",
+                    [x, y],
+                )
             )
-        )
+
         clic(100, 60)
         clic(300, 200)
         pg.wait_for_function("() => limpia && F0().recorte.length === 2", timeout=5000)

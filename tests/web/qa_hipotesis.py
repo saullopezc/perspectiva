@@ -64,9 +64,14 @@ def main(insumos):
         pg.evaluate("""() => { window.__poner = (sel, v) => { const el = document.querySelector(sel);
             if (el.type === 'checkbox' || el.type === 'radio') el.checked = v; else el.value = v;
             el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }; }""")
-        poner = lambda sel, v: pg.evaluate("([s, v]) => __poner(s, v)", [sel, v])
+
+        def poner(sel, v):
+            return pg.evaluate("([s, v]) => __poner(s, v)", [sel, v])
+
         pg.evaluate("() => document.querySelectorAll('#panel details.bloque').forEach(d => (d.open = true))")
-        texto = lambda sel: pg.inner_text(sel)
+
+        def texto(sel):
+            return pg.inner_text(sel)
 
         def clic_img(x, y):
             cx, cy = pg.evaluate(
@@ -190,9 +195,14 @@ def main(insumos):
         r = pg.evaluate(
             "() => ({ res: F0().controlRes, refs: F0().controlRef.map(c => c.id), E: esquinas(), P: F0().control, s: vista.s / (devicePixelRatio || 1) })"
         )
-        dist = lambda a, b: ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
-        errE = max(dist(a, b) for a, b in zip(r["E"], sint["esquinas_SI_SD_ID_II"]))
-        errClic = max(dist(a, b) for a, b in zip(r["P"], pts))  # el raton solo cae en pixeles de pantalla
+
+        def dist(a, b):
+            return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+
+        errE = max(dist(a, b) for a, b in zip(r["E"], sint["esquinas_SI_SD_ID_II"], strict=True))
+        errClic = max(
+            dist(a, b) for a, b in zip(r["P"], pts, strict=True)
+        )  # el raton solo cae en pixeles de pantalla
         caso(
             "control",
             "6 puntos: referencias asignadas en orden SI,SD,ID,II,FI,FD",
@@ -235,9 +245,12 @@ def main(insumos):
         poner("#estVTxt", "130")
         poner("#grosorTxt", "2")
         pg.wait_for_timeout(300)
-        huella = lambda: pg.evaluate(
-            "() => limpia ? limpia.width + 'x' + limpia.height + ':' + Array.from(limpia.data).reduce((h, v, i) => (h * 31 + v + i) % 2147483647, 7) : null"
-        )
+
+        def huella():
+            return pg.evaluate(
+                "() => limpia ? limpia.width + 'x' + limpia.height + ':' + Array.from(limpia.data).reduce((h, v, i) => (h * 31 + v + i) % 2147483647, 7) : null"
+            )
+
         h0 = huella()
         with pg.expect_download() as d:
             pg.click("#btnJson")

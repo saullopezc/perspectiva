@@ -59,9 +59,15 @@ def main(insumos):
         )
         pg.goto(HTML.as_uri())
         pg.wait_for_timeout(500)
-        txt = lambda s: pg.inner_text(s)
-        sin_imagen = lambda: pg.evaluate("document.body.classList.contains('sin-imagen')")
-        nfuentes = lambda: pg.evaluate("fuentes.length")
+
+        def txt(s):
+            return pg.inner_text(s)
+
+        def sin_imagen():
+            return pg.evaluate("document.body.classList.contains('sin-imagen')")
+
+        def nfuentes():
+            return pg.evaluate("fuentes.length")
 
         def cargar(nombre, espera=900):
             pg.set_input_files("#archivo", str(D / nombre))
@@ -69,7 +75,7 @@ def main(insumos):
             return txt("#metaInfo")
 
         def valor(meta, clave):  # valor de la primera linea "clave: valor"
-            m = re.search(r"^" + re.escape(clave) + r": (.*)$", meta, re.M)
+            m = re.search(r"^" + re.escape(clave) + r": (.*)$", meta, re.MULTILINE)
             return m.group(1) if m else None
 
         # ---------------- estado inicial y archivo que no es imagen
@@ -240,7 +246,7 @@ def main(insumos):
         caso("tiff", "clase (informativo: el navegador decodifica TIFF?)", True, txt("#tMeta"))
         r = ref["documento.pdf"]
         m = cargar("documento.pdf")
-        autores = re.findall(r"^Author: (.*)$", m, re.M)
+        autores = re.findall(r"^Author: (.*)$", m, re.MULTILINE)
         caso("pdf", "Author: las dos versiones", autores == r["Author"], autores)
         caso("pdf", "Title UTF-16 hexadecimal", valor(m, "Title") == r["Title"], valor(m, "Title"))
         caso("pdf", "actualizacion incremental detectada", "%%EOF: 2 (ATENCION" in m, valor(m, "%%EOF"))

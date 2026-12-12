@@ -273,6 +273,8 @@ const pdf = (u8, filas) => {
   const eof = (s.match(/%%EOF/g) || []).length;
   filas.push(["PDF", "%%EOF", eof > 1 ? `${eof} (ATENCION: ${eof - 1} actualizacion(es) incremental(es): hay versiones anteriores)` : String(eof)]);
   const sosp = ["/Encrypt", "/JavaScript", "/JS", "/OpenAction", "/AA", "/Launch", "/EmbeddedFile", "/URI", "/SubmitForm", "/ObjStm"]
+    // k sale de la lista fija anterior, no del archivo analizado.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     .map((k) => [k, (s.match(new RegExp(k.replace("/", "\\/") + "(?![A-Za-z])", "g")) || []).length]).filter(([, n]) => n);
   filas.push(["PDF", "claves de interes", sosp.length ? sosp.map(([k, n]) => `${k} x${n}`).join(" · ") : "ninguna"]);
 };

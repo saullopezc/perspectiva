@@ -22,10 +22,10 @@ import io
 import json
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -63,8 +63,8 @@ def version_esperada(sha):
     """Publica el commit en limpio y devuelve su version (la misma huella que calcula la CI)."""
     with tempfile.TemporaryDirectory() as tmp:
         fuente, destino = Path(tmp) / "fuente", Path(tmp) / "publicado"
-        with tarfile.open(fileobj=io.BytesIO(ejecutar("git", "archive", sha, binario=True))) as t:
-            t.extractall(fuente, filter="data")
+        with zipfile.ZipFile(io.BytesIO(ejecutar("git", "archive", "--format=zip", sha, binario=True))) as z:
+            z.extractall(fuente)
         subprocess.run(
             [sys.executable, "-I", str(fuente / "tools" / "publicar_web.py"), str(destino)],
             check=True,
@@ -74,6 +74,8 @@ def version_esperada(sha):
 
 
 def version_publicada(url):
+    # main() solo admite http(s): una URL file:// no llega aqui.
+    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
     with urllib.request.urlopen(f"{url.rstrip('/')}/version.json?t={time.time_ns()}", timeout=30) as r:
         return json.loads(r.read().decode())["version"]
 
@@ -94,6 +96,8 @@ def main():
     repo = a.repo or ejecutar("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner")
     dueno, nombre = repo.split("/")
     url = a.url or f"https://{dueno}.github.io/{nombre}/"
+    if not url.startswith(("https://", "http://")):
+        ap.error(f"--url debe empezar por https:// o http://: {url}")
 
     run = esperar_pruebas(repo, sha, limite)
     if run is None:

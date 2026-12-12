@@ -124,7 +124,8 @@ def main(img1, img2, video):
             )
             pg.mouse.click(cx, cy)
 
-        texto = lambda sel: pg.inner_text(sel)
+        def texto(sel):
+            return pg.inner_text(sel)
 
         # ---------------- valores iniciales neutros (la salida inicial = pixeles originales)
         ini = pg.evaluate(
@@ -175,7 +176,11 @@ def main(img1, img2, video):
         caso(
             "geometria",
             "ordenar esquinas",
-            all(abs(a - b) <= 1 for p, q in zip(orden, esperado) for a, b in zip(p, q)),
+            all(
+                abs(a - b) <= 1
+                for p, q in zip(orden, esperado, strict=True)
+                for a, b in zip(p, q, strict=True)
+            ),
             f"{orden}",
         )
         poner("#tablaPts input[data-i='0'][data-k='0']", "292")
@@ -477,9 +482,12 @@ def main(img1, img2, video):
                 ol,
             )
             pl.close()
-        vista_px = lambda: pg.evaluate(
-            "() => { const d = ctxS.getImageData(0, 0, cvS.width, cvS.height).data; let h = 7; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) % 2147483647; return h; }"
-        )
+
+        def vista_px():
+            return pg.evaluate(
+                "() => { const d = ctxS.getImageData(0, 0, cvS.width, cvS.height).data; let h = 7; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) % 2147483647; return h; }"
+            )
+
         pg.fill("#plantilla", "P123BCD")
         pg.wait_for_timeout(300)
         v0 = vista_px()
@@ -729,7 +737,10 @@ def main(img1, img2, video):
         caso(
             "video", "analisis hex del video", "firma: MKV/WebM" in texto("#hexInfo"), texto("#hexInfo")[:60]
         )
-        fot = lambda: int(pg.text_content("#fotVideo").split()[1])
+
+        def fot():
+            return int(pg.text_content("#fotVideo").split()[1])
+
         pg.click("#btnFotSig")
         pg.wait_for_timeout(600)
         f1 = fot()
