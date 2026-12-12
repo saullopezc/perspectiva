@@ -52,6 +52,22 @@ node tests/web/test_estructura.js /tmp/insumos/estructura
 python3 tests/web/qa_edicion.py /tmp/insumos/muestras        # QA_NAV=firefox para Firefox
 ```
 
+## Formato y calidad
+
+El formato se aplica solo antes de cada commit con [pre-commit](https://pre-commit.com): `ruff format` para Python e
+higiene (espacios, fin de fichero, YAML) para el resto. El JavaScript y el HTML no se reformatean. Una vez por clon:
+
+```sh
+sudo apt install pre-commit && pre-commit install
+pre-commit run --all-files        # revisar todo el repositorio a mano
+```
+
+Si el commit se detiene con `files were modified by this hook`, el formato ya quedó corregido: `git add` y repetir el commit.
+
+El CI de calidad de GitLab repite ese formato (`quality:format`) y falla si hay hallazgos de severidad Alta. Un falso positivo
+se suprime en su línea con `nosemgrep: <regla>` y el motivo. Las acciones de GitHub van fijadas al commit, con su versión en el
+comentario: al actualizarlas se cambian los dos.
+
 ## Licencias
 
 Perspectiva se distribuye bajo la **Apache License 2.0** ([LICENSE](LICENSE), avisos en [NOTICE](NOTICE)).
