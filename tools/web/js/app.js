@@ -58,7 +58,8 @@ async function cargarArchivoSinAviso(f) {
   const A = { nombre: f.name || "pegado", sha256: sha, analisis, meta: await RP.metadatos(u8, f, analisis), u8: null, hashes: null };
   // los demas hashes (MD5 en JS tarda ~1 s por cada 100-200 MB) se calculan sin retrasar la carga
   analizarArchivoDiferido(A, u8); // formato, codecs, estructura y entropia (archivo_ui.js)
-  RP.hashes(buf).then((h) => { A.hashes = h; if (+$("selArchivo").value === archivos.indexOf(A)) $("metaInfo").textContent = textoMeta(A); });
+  const refrescarMeta = () => { if (+$("selArchivo").value === archivos.indexOf(A)) $("metaInfo").textContent = textoMeta(A); };
+  RP.hashes(buf).then((h) => { A.hashes = h; refrescarMeta(); }).catch((err) => { A.errorHashes = err.message; refrescarMeta(); });
   $("ocupado").textContent = "";
   const o = document.createElement("option"); o.value = archivos.length; archivos.push(A); $("selArchivo").appendChild(o);
   const esVideo = (f.type || "").startsWith("video/") || (["MP4/ISO-BMFF", "MKV/WebM"].includes(analisis.tipo) && !/heic|avif/i.test(f.name));
@@ -98,10 +99,10 @@ function mostrarArchivo(A, prefijo = "") {
     b.title = "Lo abre como imagen nueva (con sus propios metadatos y SHA-256)"; b.onclick = () => abrirIncrustado(A, x); caja.appendChild(b);
   });
 }
-const textoMeta = (A) => (A.prefijo || "") + RP.informeHashes(A.hashes) + "\n\n" + RP.informeMetadatos(A.meta);
+const textoMeta = (A) => (A.prefijo || "") + (A.errorHashes ? `Hashes: no se pudieron calcular (${A.errorHashes})` : RP.informeHashes(A.hashes)) + "\n\n" + RP.informeMetadatos(A.meta);
 $("btnCopiarHashes").onclick = async () => {
   const A = archivos[+$("selArchivo").value];
-  if (!A || !A.hashes) { alert(A ? "Los hashes aun se estan calculando" : "No hay archivo"); return; }
+  if (!A || !A.hashes) { alert(!A ? "No hay archivo" : A.errorHashes ? "No se pudieron calcular los hashes: " + A.errorHashes : "Los hashes aun se estan calculando"); return; }
   const t = `${A.nombre}\n` + RP.informeHashes(A.hashes) + `\ncalculado: ${new Date().toISOString()} (Perspectiva)\n`;
   try { await navigator.clipboard.writeText(t); $("ocupado").textContent = "hashes copiados"; } catch (err) { alert("No se pudo copiar: " + err.message); }
 };
