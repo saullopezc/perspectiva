@@ -22,10 +22,10 @@ import io
 import json
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -44,7 +44,11 @@ def gh_json(ruta):
 def esperar_pruebas(repo, sha, limite):
     """Devuelve la ejecucion de "pruebas" del push de sha ya terminada, o None si se agota la espera."""
     while True:
-        runs = [r for r in gh_json(f"repos/{repo}/actions/runs?head_sha={sha}&event=push")["workflow_runs"] if r["name"] == "pruebas"]
+        runs = [
+            r
+            for r in gh_json(f"repos/{repo}/actions/runs?head_sha={sha}&event=push")["workflow_runs"]
+            if r["name"] == "pruebas"
+        ]
         if runs and runs[0]["status"] == "completed":
             return runs[0]
         estado = runs[0]["status"] if runs else "sin ejecucion todavia"
@@ -59,19 +63,27 @@ def version_esperada(sha):
     """Publica el commit en limpio y devuelve su version (la misma huella que calcula la CI)."""
     with tempfile.TemporaryDirectory() as tmp:
         fuente, destino = Path(tmp) / "fuente", Path(tmp) / "publicado"
-        with tarfile.open(fileobj=io.BytesIO(ejecutar("git", "archive", sha, binario=True))) as t:
-            t.extractall(fuente, filter="data")
-        subprocess.run([sys.executable, "-I", str(fuente / "tools" / "publicar_web.py"), str(destino)], check=True, capture_output=True)
+        with zipfile.ZipFile(io.BytesIO(ejecutar("git", "archive", "--format=zip", sha, binario=True))) as z:
+            z.extractall(fuente)
+        subprocess.run(
+            [sys.executable, "-I", str(fuente / "tools" / "publicar_web.py"), str(destino)],
+            check=True,
+            capture_output=True,
+        )
         return json.loads((destino / "version.json").read_text(encoding="utf-8"))["version"]
 
 
 def version_publicada(url):
+    # main() solo admite http(s): una URL file:// no llega aqui.
+    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
     with urllib.request.urlopen(f"{url.rstrip('/')}/version.json?t={time.time_ns()}", timeout=30) as r:
         return json.loads(r.read().decode())["version"]
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Comprueba que el sitio publicado corresponde a un commit de main.")
+    ap = argparse.ArgumentParser(
+        description="Comprueba que el sitio publicado corresponde a un commit de main."
+    )
     ap.add_argument("commit", nargs="?", default="origin/main")
     ap.add_argument("--repo", help="DUENO/NOMBRE (por defecto, el del clon segun gh)")
     ap.add_argument("--url", help="raiz del sitio (por defecto https://DUENO.github.io/NOMBRE/)")
@@ -84,14 +96,23 @@ def main():
     repo = a.repo or ejecutar("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner")
     dueno, nombre = repo.split("/")
     url = a.url or f"https://{dueno}.github.io/{nombre}/"
+    if not url.startswith(("https://", "http://")):
+        ap.error(f"--url debe empezar por https:// o http://: {url}")
 
     run = esperar_pruebas(repo, sha, limite)
     if run is None:
         return 3
-    trabajos = {j["name"]: j["conclusion"] for j in gh_json(f"repos/{repo}/actions/runs/{run['id']}/jobs")["jobs"]}
-    print(f"pruebas de {sha[:7]}: {run['conclusion']} · " + " · ".join(f"{n} {c}" for n, c in sorted(trabajos.items())))
+    trabajos = {
+        j["name"]: j["conclusion"] for j in gh_json(f"repos/{repo}/actions/runs/{run['id']}/jobs")["jobs"]
+    }
+    print(
+        f"pruebas de {sha[:7]}: {run['conclusion']} · "
+        + " · ".join(f"{n} {c}" for n, c in sorted(trabajos.items()))
+    )
     if trabajos.get("pagina") != "success":
-        print(f"FALLO: el trabajo pagina termino en {trabajos.get('pagina')}: el sitio no se desplego desde {sha[:7]}")
+        print(
+            f"FALLO: el trabajo pagina termino en {trabajos.get('pagina')}: el sitio no se desplego desde {sha[:7]}"
+        )
         return 2
 
     esperada = version_esperada(sha)
