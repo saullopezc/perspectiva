@@ -1,0 +1,7 @@
+# CI de calidad en GitLab (privado, por la VPN): Semgrep, Trivy (dependencias, secretos, SBOM),
+# ruff, shellcheck y SonarQube, según los lenguajes del repo. La plantilla vive en ci/quality-ci.
+# Las pruebas y la publicación siguen en GitHub Actions (.github/).
+# Autor: Saul López <saul.lopez@qitcorp.com> - QIT (Quality on Information Technologies)
+include:
+  - project: 'ci/quality-ci'
+    file: 'templates/gitlab-ci.yml'
