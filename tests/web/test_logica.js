@@ -276,7 +276,7 @@ ok(!difs.length, `MD5 igual al de hashlib en ${Object.keys(patronMD5).length} lo
 ok(RP.md5(te("abd")) !== vMD5.abc, "control: MD5 de otro texto es distinto");
 
 // ficheros hechos para que una expresion regular retroceda: la lectura de metadatos no puede bloquear la pagina
-ok(["", "a", "\0", "a\0\0", "\0a\0", "a\0b", "\0\0a"].every((t) => RP.sinNulos(t) === t.replace(/\0+$/, "")), "sinNulos quita solo los nulos del final");
+ok([["", ""], ["a", "a"], ["\0", ""], ["a\0\0", "a"], ["\0a\0", "\0a"], ["a\0b", "a\0b"], ["\0\0a", "\0\0a"]].every(([t, e]) => RP.sinNulos(t) === e), "sinNulos quita solo los nulos del final");
 {
   const N = 100000, le32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; }, be32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32BE(v); return b; };
   const nulos = Buffer.alloc(N); nulos[N - 1] = 120; // miles de nulos que no estan al final
