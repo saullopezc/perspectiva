@@ -235,13 +235,13 @@ function seguirFotogramas() {
       const ord = [...deltas].sort((a, b) => a - b), med = ord[ord.length >> 1];
       if (med > 0) $("fpsMedido").textContent = `≈ ${(1 / med).toFixed(2)} fps medidos`;
     }
-    prev = m; RP.ptsPresentado = m.mediaTime; mostrarT(m.mediaTime);
+    prev = m; RP.anotarPts(m.mediaTime); mostrarT();
     video.requestVideoFrameCallback(cb);
   };
   video.requestVideoFrameCallback(cb);
 }
 video.addEventListener("timeupdate", () => { if (!("requestVideoFrameCallback" in HTMLVideoElement.prototype)) mostrarT(video.currentTime); });
-video.addEventListener("loadedmetadata", () => { RP.ptsPresentado = null; deltas.length = 0; mostrarT(0); seguirFotogramas(); });
+video.addEventListener("loadedmetadata", () => { RP.reiniciarPts(); deltas.length = 0; mostrarT(0); seguirFotogramas(); });
 $("btnUsarFps").onclick = () => { const m = /([\d.]+)/.exec($("fpsMedido").textContent); if (m) { $("fps").value = (+m[1]).toFixed(2); mostrarT(); } };
 $("btnDesdeAqui").onclick = () => { video.pause(); $("rDesde").value = video.currentTime.toFixed(3); };
 $("btnHastaAqui").onclick = () => { video.pause(); $("rHasta").value = video.currentTime.toFixed(3); };
