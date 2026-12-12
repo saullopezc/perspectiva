@@ -43,20 +43,28 @@ Licencias: Perspectiva, Apache License 2.0 (LICENSE.txt y NOTICE.txt); las fuent
 
 
 def main():
-    destino = Path(sys.argv[1]) if len(sys.argv) > 1 else RAIZ / "_local" / "publicar" / f"{datetime.now():%Y%m%d_%H%M%S}_perspectiva"
+    destino = (
+        Path(sys.argv[1])
+        if len(sys.argv) > 1
+        else RAIZ / "_local" / "publicar" / f"{datetime.now():%Y%m%d_%H%M%S}_perspectiva"
+    )
     if destino.exists():
         sys.exit(f"ERROR: {destino} ya existe (no se sobrescribe)")
     ficheros = {"index.html": WEB / "perspectiva.html"}
     ficheros.update({f"js/{p.name}": p for p in sorted((WEB / "js").glob("*.js"))})
     ficheros["fuentes/fuentes_libres.js"] = WEB / "fuentes" / "fuentes_libres.js"
-    ficheros.update({f"fuentes/{p.parent.name}/OFL.txt": p for p in sorted((WEB / "fuentes").glob("*/OFL.txt"))})
+    ficheros.update(
+        {f"fuentes/{p.parent.name}/OFL.txt": p for p in sorted((WEB / "fuentes").glob("*/OFL.txt"))}
+    )
     for rel, src in ficheros.items():
         (destino / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, destino / rel)
     (destino / "LEEME.txt").write_text(LEEME, encoding="utf-8")
     # la licencia acompana a cada redistribucion (Apache-2.0, apartado 4): LICENSE y NOTICE del repositorio publico
     for nombre in ("LICENSE", "NOTICE"):
-        origen = next((c for c in (RAIZ / nombre, RAIZ / "publico" / "perspectiva" / nombre) if c.is_file()), None)
+        origen = next(
+            (c for c in (RAIZ / nombre, RAIZ / "publico" / "perspectiva" / nombre) if c.is_file()), None
+        )
         if origen is None:
             sys.exit(f"ERROR: falta {nombre} (raiz del repositorio o publico/perspectiva)")
         shutil.copyfile(origen, destino / f"{nombre}.txt")
@@ -65,20 +73,30 @@ def main():
     idx = destino / "index.html"
     # solo se reescribe la etiqueta de apertura: el cierre no importa para la huella (y una regex de cierre
     # nunca cubre todas sus variantes, como </script >)
-    html_idx = re.sub(r'<script src="([^"?]+)">',
-                      lambda m: f'<script src="{m.group(1)}?v={hashlib.sha256((destino / m.group(1)).read_bytes()).hexdigest()[:12]}">'
-                      if (destino / m.group(1)).is_file() else m.group(0), idx.read_text(encoding="utf-8"))
+    html_idx = re.sub(
+        r'<script src="([^"?]+)">',
+        lambda m: (
+            f'<script src="{m.group(1)}?v={hashlib.sha256((destino / m.group(1)).read_bytes()).hexdigest()[:12]}">'
+            if (destino / m.group(1)).is_file()
+            else m.group(0)
+        ),
+        idx.read_text(encoding="utf-8"),
+    )
     idx.write_text(html_idx, encoding="utf-8")
     # version del sitio (boton «Actualizar», js/version.js): huella de todo lo publicado, incrustada en index.html
     # y servida en version.json; la pagina compara la suya con la publicada para saber si esta desactualizada
     huella = hashlib.sha256()
     for f in sorted(p for p in destino.rglob("*") if p.is_file()):
-        huella.update(f"{f.relative_to(destino).as_posix()}\0{hashlib.sha256(f.read_bytes()).hexdigest()}\n".encode())
+        huella.update(
+            f"{f.relative_to(destino).as_posix()}\0{hashlib.sha256(f.read_bytes()).hexdigest()}\n".encode()
+        )
     version = huella.hexdigest()[:16]
     marca = '<meta name="perspectiva-version" content="desarrollo">'
     if html_idx.count(marca) != 1:
         sys.exit(f"ERROR: index.html debe traer una vez {marca}")
-    idx.write_text(html_idx.replace(marca, f'<meta name="perspectiva-version" content="{version}">'), encoding="utf-8")
+    idx.write_text(
+        html_idx.replace(marca, f'<meta name="perspectiva-version" content="{version}">'), encoding="utf-8"
+    )
     (destino / "version.json").write_text(json.dumps({"version": version}) + "\n", encoding="utf-8")
     # barrido de lo que se va a publicar
     problemas = []
@@ -88,14 +106,18 @@ def main():
         if not (destino / ref).is_file():
             problemas.append(f"index.html carga {ref}, que no esta en la carpeta")
     for f in sorted(destino.rglob("*")):
-        if not f.is_file() or f.name == "OFL.txt" or f.name == "fuentes_libres.js":  # licencias y fuentes en base64: texto ajeno
+        if (
+            not f.is_file() or f.name == "OFL.txt" or f.name == "fuentes_libres.js"
+        ):  # licencias y fuentes en base64: texto ajeno
             continue
         t = f.read_text(encoding="utf-8")
         for n, linea in enumerate(t.splitlines(), 1):
             if PROHIBIDOS.search(linea):
                 problemas.append(f"{f.relative_to(destino)}:{n}: termino no permitido: {linea.strip()[:100]}")
             m = RUTAS_EQUIPO.search(linea)
-            if m and not (f.name == "app.js" and "_local/fonts/fuentes_embebidas.js" in linea):  # solo se pide en file:// (ver app.js)
+            if m and not (
+                f.name == "app.js" and "_local/fonts/fuentes_embebidas.js" in linea
+            ):  # solo se pide en file:// (ver app.js)
                 problemas.append(f"{f.relative_to(destino)}:{n}: ruta del equipo: {linea.strip()[:100]}")
     sumas = []
     for f in sorted(destino.rglob("*")):

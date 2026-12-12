@@ -35,7 +35,9 @@ def en_linea(t):
 
 def lista(lineas, i):
     """Lista (con un nivel de subelementos) desde la linea i. Devuelve (html, siguiente i)."""
-    m = RE_ITEM.match(lineas[i]); base = len(m.group(1)); ordenada = m.group(2) != "-"
+    m = RE_ITEM.match(lineas[i])
+    base = len(m.group(1))
+    ordenada = m.group(2) != "-"
     items = []  # [texto, [subelementos]]
     while i < len(lineas):
         mi = RE_ITEM.match(lineas[i])
@@ -52,21 +54,25 @@ def lista(lineas, i):
             break
         i += 1
     et = "ol" if ordenada else "ul"
-    cuerpo = "".join(f"<li>{en_linea(t)}" + (f"<ul>{''.join(f'<li>{en_linea(s)}</li>' for s in subs)}</ul>" if subs else "") + "</li>"
-                     for t, subs in items)
+    cuerpo = "".join(
+        f"<li>{en_linea(t)}"
+        + (f"<ul>{''.join(f'<li>{en_linea(s)}</li>' for s in subs)}</ul>" if subs else "")
+        + "</li>"
+        for t, subs in items
+    )
     return f"<{et}>{cuerpo}</{et}>", i
 
 
 def convertir(md):
     lineas = md.splitlines()
     if lineas and lineas[0] == "---":  # cabecera YAML del documento
-        lineas = lineas[lineas.index("---", 1) + 1:]
+        lineas = lineas[lineas.index("---", 1) + 1 :]
     out, i, n = [], 0, len(lineas)
     while i < n:
         l = lineas[i]
         if not l.strip():
             i += 1
-        elif (m := re.match(r"^(#{1,4}) (.*)", l)):
+        elif m := re.match(r"^(#{1,4}) (.*)", l):
             nivel = min(6, len(m.group(1)) + 1)  # el titulo de la ventana de ayuda hace de h1
             ident = re.sub(r"[^a-z0-9]+", "-", m.group(2).lower()).strip("-")
             out.append(f"<h{nivel} id='ay-{ident}'>{en_linea(m.group(2))}</h{nivel}>")
@@ -78,14 +84,24 @@ def convertir(md):
                     filas.append([c.strip() for c in lineas[i].strip().strip("|").split("|")])
                 i += 1
             cab, *cuerpo = filas
-            out.append("<table><tr>" + "".join(f"<th>{en_linea(c)}</th>" for c in cab) + "</tr>"
-                       + "".join("<tr>" + "".join(f"<td>{en_linea(c)}</td>" for c in f) + "</tr>" for f in cuerpo) + "</table>")
+            out.append(
+                "<table><tr>"
+                + "".join(f"<th>{en_linea(c)}</th>" for c in cab)
+                + "</tr>"
+                + "".join("<tr>" + "".join(f"<td>{en_linea(c)}</td>" for c in f) + "</tr>" for f in cuerpo)
+                + "</table>"
+            )
         elif RE_ITEM.match(l):
             h, i = lista(lineas, i)
             out.append(h)
         else:
             parrafo = []
-            while i < n and lineas[i].strip() and not re.match(r"^(#{1,4} |\|)", lineas[i]) and not RE_ITEM.match(lineas[i]):
+            while (
+                i < n
+                and lineas[i].strip()
+                and not re.match(r"^(#{1,4} |\|)", lineas[i])
+                and not RE_ITEM.match(lineas[i])
+            ):
                 parrafo.append(lineas[i].strip())
                 i += 1
             out.append(f"<p>{en_linea(' '.join(parrafo))}</p>")
@@ -99,7 +115,9 @@ def main():
         "// Generado por tools/generar_ayuda_web.py desde docs/MANUAL_perspectiva.md. NO editar a mano:\n"
         "// se edita el manual y se regenera (test_logica.js compara sha256Manual con el manual actual).\n"
         "window.RP = window.RP || {};\n"
-        f"RP.AYUDA = {json.dumps({'sha256Manual': sha, 'html': cuerpo}, ensure_ascii=False)};\n", encoding="utf-8")
+        f"RP.AYUDA = {json.dumps({'sha256Manual': sha, 'html': cuerpo}, ensure_ascii=False)};\n",
+        encoding="utf-8",
+    )
     print(f"ayuda -> {SALIDA.relative_to(RAIZ)} ({len(cuerpo)} caracteres, manual sha256 {sha[:16]}…)")
 
 

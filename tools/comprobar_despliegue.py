@@ -44,7 +44,11 @@ def gh_json(ruta):
 def esperar_pruebas(repo, sha, limite):
     """Devuelve la ejecucion de "pruebas" del push de sha ya terminada, o None si se agota la espera."""
     while True:
-        runs = [r for r in gh_json(f"repos/{repo}/actions/runs?head_sha={sha}&event=push")["workflow_runs"] if r["name"] == "pruebas"]
+        runs = [
+            r
+            for r in gh_json(f"repos/{repo}/actions/runs?head_sha={sha}&event=push")["workflow_runs"]
+            if r["name"] == "pruebas"
+        ]
         if runs and runs[0]["status"] == "completed":
             return runs[0]
         estado = runs[0]["status"] if runs else "sin ejecucion todavia"
@@ -61,7 +65,11 @@ def version_esperada(sha):
         fuente, destino = Path(tmp) / "fuente", Path(tmp) / "publicado"
         with tarfile.open(fileobj=io.BytesIO(ejecutar("git", "archive", sha, binario=True))) as t:
             t.extractall(fuente, filter="data")
-        subprocess.run([sys.executable, "-I", str(fuente / "tools" / "publicar_web.py"), str(destino)], check=True, capture_output=True)
+        subprocess.run(
+            [sys.executable, "-I", str(fuente / "tools" / "publicar_web.py"), str(destino)],
+            check=True,
+            capture_output=True,
+        )
         return json.loads((destino / "version.json").read_text(encoding="utf-8"))["version"]
 
 
@@ -71,7 +79,9 @@ def version_publicada(url):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Comprueba que el sitio publicado corresponde a un commit de main.")
+    ap = argparse.ArgumentParser(
+        description="Comprueba que el sitio publicado corresponde a un commit de main."
+    )
     ap.add_argument("commit", nargs="?", default="origin/main")
     ap.add_argument("--repo", help="DUENO/NOMBRE (por defecto, el del clon segun gh)")
     ap.add_argument("--url", help="raiz del sitio (por defecto https://DUENO.github.io/NOMBRE/)")
@@ -88,10 +98,17 @@ def main():
     run = esperar_pruebas(repo, sha, limite)
     if run is None:
         return 3
-    trabajos = {j["name"]: j["conclusion"] for j in gh_json(f"repos/{repo}/actions/runs/{run['id']}/jobs")["jobs"]}
-    print(f"pruebas de {sha[:7]}: {run['conclusion']} · " + " · ".join(f"{n} {c}" for n, c in sorted(trabajos.items())))
+    trabajos = {
+        j["name"]: j["conclusion"] for j in gh_json(f"repos/{repo}/actions/runs/{run['id']}/jobs")["jobs"]
+    }
+    print(
+        f"pruebas de {sha[:7]}: {run['conclusion']} · "
+        + " · ".join(f"{n} {c}" for n, c in sorted(trabajos.items()))
+    )
     if trabajos.get("pagina") != "success":
-        print(f"FALLO: el trabajo pagina termino en {trabajos.get('pagina')}: el sitio no se desplego desde {sha[:7]}")
+        print(
+            f"FALLO: el trabajo pagina termino en {trabajos.get('pagina')}: el sitio no se desplego desde {sha[:7]}"
+        )
         return 2
 
     esperada = version_esperada(sha)

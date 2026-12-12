@@ -70,19 +70,42 @@ def main(imagen):
     SALIDA.mkdir(parents=True)
     resultados, total = {}, 0
     with sync_playwright() as p:
-        nav = p.firefox.launch(headless=True) if NAV == "firefox" else p.chromium.launch(**({"executable_path": str(CHROME)} if CHROME.exists() else {}), headless=True)
-        for ancho, alto in ((1920, 1080), (1600, 1000), (1366, 768), (1100, 800), (900, 700), (768, 1024), (390, 844), (360, 740), (844, 390)):
+        nav = (
+            p.firefox.launch(headless=True)
+            if NAV == "firefox"
+            else p.chromium.launch(
+                **({"executable_path": str(CHROME)} if CHROME.exists() else {}), headless=True
+            )
+        )
+        for ancho, alto in (
+            (1920, 1080),
+            (1600, 1000),
+            (1366, 768),
+            (1100, 800),
+            (900, 700),
+            (768, 1024),
+            (390, 844),
+            (360, 740),
+            (844, 390),
+        ):
             estrecha = ancho <= 820 or alto <= 520  # el mismo corte que la @media de perspectiva.html
             pg = nav.new_page(viewport={"width": ancho, "height": alto})
-            pg.goto(HTML.as_uri()); pg.wait_for_timeout(1000)
-            pg.set_input_files("#archivo", str(Path(imagen).resolve())); pg.wait_for_timeout(900)
-            pg.evaluate("() => { F0().esquinas = [[100, 60], [500, 60], [500, 300], [100, 300]]; procesarYa(); }")
+            pg.goto(HTML.as_uri())
+            pg.wait_for_timeout(1000)
+            pg.set_input_files("#archivo", str(Path(imagen).resolve()))
+            pg.wait_for_timeout(900)
+            pg.evaluate(
+                "() => { F0().esquinas = [[100, 60], [500, 60], [500, 300], [100, 300]]; procesarYa(); }"
+            )
             for lado in ("movil",) if estrecha else ("right", "left", "top", "bottom"):
                 if not estrecha:
-                    pg.evaluate("(l) => document.querySelector(`[data-dock=${l}]`).click()", lado); pg.wait_for_timeout(250)  # aunque quede fuera de la ventana: eso lo informa AUDITAR
-                pg.evaluate("() => document.querySelectorAll('details').forEach(d => (d.open = true))"); pg.wait_for_timeout(250)
+                    pg.evaluate("(l) => document.querySelector(`[data-dock=${l}]`).click()", lado)
+                    pg.wait_for_timeout(250)  # aunque quede fuera de la ventana: eso lo informa AUDITAR
+                pg.evaluate("() => document.querySelectorAll('details').forEach(d => (d.open = true))")
+                pg.wait_for_timeout(250)
                 h = pg.evaluate(AUDITAR) + (pg.evaluate(COLUMNA) if estrecha else [])
-                resultados[f"{ancho}x{alto} panel {lado}"] = h; total += len(h)
+                resultados[f"{ancho}x{alto} panel {lado}"] = h
+                total += len(h)
                 print(f"{ancho}x{alto} panel {lado}: {len(h)} hallazgos")
                 for x in h[:12]:
                     print(f"    {x['elemento'][:60]:60s} sale {x['sale_px']:4d} px de {x['contenedor']}")
