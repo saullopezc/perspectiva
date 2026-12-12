@@ -57,6 +57,7 @@ def sesion(nav, img, meta, encaje_numero=None, encaje_guate=None):
     pg.evaluate("() => document.querySelectorAll('#panel details.bloque').forEach(d => (d.open = true))")
     pg.set_input_files("#archivo", str(img))
     pg.wait_for_timeout(600)
+    pg.wait_for_function("() => F0()", timeout=15000)  # en un equipo cargado tarda mas
     pg.evaluate(
         "(E) => { F0().esquinas = E.map(p => [...p]); dibujarFuente(); procesarYa(); }",
         meta["esquinas_SI_SD_ID_II"],

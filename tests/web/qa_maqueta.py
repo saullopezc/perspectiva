@@ -94,6 +94,7 @@ def main(imagen):
             pg.wait_for_timeout(1000)
             pg.set_input_files("#archivo", str(Path(imagen).resolve()))
             pg.wait_for_timeout(900)
+            pg.wait_for_function("() => F0()", timeout=15000)  # en un equipo cargado tarda mas
             pg.evaluate(
                 "() => { F0().esquinas = [[100, 60], [500, 60], [500, 300], [100, 300]]; procesarYa(); }"
             )
