@@ -605,20 +605,20 @@ def main(img1, img2, video):
         # calidad de JPEG: las tablas de cuantizacion del fichero son las de libjpeg a esa calidad (las lee Pillow)
         from PIL import Image
 
+        # fmt: off
         zz = [
-            int(v)
-            for v in (
-                "0 1 8 16 9 2 3 10 17 24 32 25 18 11 4 5 12 19 26 33 40 48 41 34 27 20 13 6 7 14 21 28 35 "
-                "42 49 56 57 50 43 36 29 22 15 23 30 37 44 51 58 59 52 45 38 31 39 46 53 60 61 54 47 55 62 63"
-            ).split()
+            0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5,
+            12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
+            35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+            58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
         ]
         lum = [
-            int(v)
-            for v in (
-                "16 11 10 16 24 40 51 61 12 12 14 19 26 58 60 55 14 13 16 24 40 57 69 56 14 17 22 29 51 87 80 62 18 "
-                "22 37 56 68 109 103 77 24 35 55 64 81 104 113 92 49 64 78 87 103 121 120 101 72 92 95 98 112 100 103 99"
-            ).split()
+            16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55,
+            14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62,
+            18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+            49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
         ]
+        # fmt: on
 
         def ijg(q):  # tabla de luminancia de libjpeg a la calidad q, en orden natural y en zigzag
             f = 5000 / q if q < 50 else 200 - 2 * q
@@ -647,6 +647,9 @@ def main(img1, img2, video):
         for c in ["fuente", "salidaPlantilla", "pila"]:
             if c == "pila":
                 pg.click("#btnApilar")
+                pg.wait_for_function(
+                    "() => pila.length > 0", timeout=10000
+                )  # sin pila no hay nada que exportar
             pg.select_option("#contenidoExp", c)
             with pg.expect_download() as d:
                 pg.click("#btnExportar")
