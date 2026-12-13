@@ -52,12 +52,12 @@ async function generarInforme() {
   delete r.retiradas;
   S.push(`<p class="aviso">Informe de ANALISIS (documento de trabajo): resume lo hecho con la herramienta para revisarlo o repetirlo. Los resultados son mediciones e indicios, con sus limites indicados.</p>`);
   S.push(tablaHtml(["campo", "valor"], [
-    ["generado", `${escHtml(ahora.toISOString())} (UTC) · ${escHtml(ahora.toString())}`], ["herramienta", "Perspectiva (perspectiva.html)"],
+    ["generado", `${escHtml(ahora.toISOString())} (UTC) · ${escHtml(ahora.toString())}`], ["herramienta", `Perspectiva (perspectiva.html) · version ${escHtml(r.version)}`],
     ["navegador", escHtml(navigator.userAgent)], ["zona horaria", escHtml(Intl.DateTimeFormat().resolvedOptions().timeZone)]]));
   // archivos
   const vigentes = archivos.filter((A) => !A.retirado);
   S.push("<h2>Archivos cargados</h2>" + (vigentes.length ? tablaHtml(["archivo", "clase", "bytes", "MD5", "SHA-1", "SHA-256"], vigentes.map((A) => [
-    escHtml(A.nombre), escHtml(A.clase), A.hashes ? A.hashes.bytes : "", ...(A.hashes ? [A.hashes.md5, A.hashes.sha1] : ["(calculando)", ""]).map(escHtml), `<code>${escHtml(A.sha256)}</code>`]))
+    escHtml(A.nombre), escHtml(A.clase), A.hashes ? A.hashes.bytes : "", ...(A.hashes ? [A.hashes.md5, A.hashes.sha1] : [A.errorHashes ? "(no calculado)" : "(calculando)", ""]).map(escHtml), `<code>${escHtml(A.sha256)}</code>`]))
     + `<details><summary>SHA-512 y CRC32</summary>${tablaHtml(["archivo", "SHA-512", "CRC32"], vigentes.map((A) => [escHtml(A.nombre), `<code>${escHtml(A.hashes?.sha512 || "")}</code>`, escHtml(A.hashes?.crc32 || "")]))}</details>`
     : "<p>Ninguno.</p>"));
   const resumenes = vigentes.filter((A) => A.estructura).map((A) => `<details><summary>${escHtml(A.nombre)}</summary><pre>${escHtml(resumenArchivo(A))}</pre></details>`);
@@ -76,7 +76,13 @@ async function generarInforme() {
       ["esquinas SI, SD, ID, II (px)", escHtml(E.map((p) => `(${p[0]}, ${p[1]})`).join(" · ") || "sin geometria")],
       ...(g.aspecto_estimado ? [["aspecto estimado", escHtml(`${g.aspecto_estimado.aspecto.toFixed(3)} (${g.aspecto_estimado.metodo}${g.aspecto_estimado.f ? `, f ${g.aspecto_estimado.f.toFixed(0)} px` : ""})`)]] : []),
       ...(g.modo === "control" && F.controlRes ? [["puntos de control", escHtml(`${F.control.length} puntos · residuo rms ${F.controlRes.rms.toFixed(2)} px · max ${F.controlRes.max.toFixed(2)} px`)]] : []),
-      ["interpolacion", escHtml(r.nucleo)], ...(r.apilado ? [["apilado", `<pre>${escHtml(JSON.stringify(r.apilado, null, 1))}</pre>`]] : [])]));
+      ...(limpia ? [["tamano de la salida", `${limpia.width} x ${limpia.height} px`]] : []),
+      ["interpolacion", escHtml(r.escalera ? `escalera: bicubica a ${r.escalera.nativo.join("x")} px y despues ${r.escalera.pasos.join(", ")}` : `${r.parametros.interp}: ${r.nucleo}`)], ...(r.apilado ? [["apilado", `<pre>${escHtml(JSON.stringify(r.apilado, null, 1))}</pre>`]] : [])]));
+    if (r.procesamiento) S.push("<h2>Procesamiento aplicado</h2>" + (r.procesamiento.length
+      ? `<p>Pasos aplicados a la imagen rectificada, en este orden. Se calcula con decimales y solo al final se redondea a enteros de 0 a 255.</p>`
+        + '<div class="proc">' + tablaHtml(["#", "paso", "algoritmo", "parametros", "calculo"], r.procesamiento.map((x, i) => [i + 1, `<b>${escHtml(x.paso)}</b>`, escHtml(x.algoritmo),
+          Object.entries(x.parametros).map(([k, v]) => `${escHtml(k)} = ${escHtml(v)}`).join("<br>"), escHtml(x.calculo)])) + "</div>"
+      : "<p>Ninguno: la salida es la imagen rectificada, sin ajustes de color, ruido, luminancia ni nitidez.</p>"));
     const cambios = parametrosCambiados();
     S.push("<h3>Parametros distintos de los valores por defecto</h3>" + (cambios.length ? tablaHtml(["parametro", "por defecto", "usado"], cambios) : "<p>Ninguno: todo en sus valores por defecto.</p>"));
     S.push('<div class="imgs">' + imgHtml(originalConGeometria(F), "original con la geometria marcada")
@@ -119,7 +125,7 @@ async function generarInforme() {
 <style>body{font:14px/1.5 system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#1d2433;background:#fff}
 h1{font-size:22px}h2{font-size:17px;margin-top:28px;border-bottom:1px solid #d6dbe4;padding-bottom:4px}h3{font-size:14px}
 table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #d6dbe4;padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-th{background:#f1f4f8}code,pre{font:12px/1.4 ui-monospace,monospace}pre{background:#f6f8fa;padding:8px;overflow:auto;white-space:pre-wrap}
+th{background:#f1f4f8}.proc th,.proc td{overflow-wrap:normal}.proc td:nth-child(2),.proc td:nth-child(4){white-space:nowrap}code,pre{font:12px/1.4 ui-monospace,monospace}pre{background:#f6f8fa;padding:8px;overflow:auto;white-space:pre-wrap}
 .aviso{background:#fff4d6;border:1px solid #e6c46a;padding:8px 10px;border-radius:6px}.imgs img,figure img{max-width:100%;border:1px solid #d6dbe4;image-rendering:pixelated}
 figure{margin:12px 0}figcaption{font-size:12px;color:#5a6577}.pie{color:#5a6577;font-size:12px;margin-top:24px}</style></head>
 <body><h1>Informe de analisis — ${escHtml(F ? F.nombre : "sin imagen")}</h1>${S.join("\n")}</body></html>`;

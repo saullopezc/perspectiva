@@ -8,9 +8,12 @@
 // Date:   2026-11-19
 // -----------------------------------------------------------------------------
 "use strict";
-const fs = require("fs"), path = require("path"), vm = require("vm");
+const fs = require("fs"), path = require("path");
 global.window = global;
-for (const f of ["nucleo", "hexa", "hashes", "estructura"]) vm.runInThisContext(fs.readFileSync(path.join(__dirname, "../../tools/web/js", f + ".js"), "utf8"));
+require("../../tools/web/js/nucleo.js");
+require("../../tools/web/js/hexa.js");
+require("../../tools/web/js/hashes.js");
+require("../../tools/web/js/estructura.js");
 const D = process.argv[2];
 let fallos = 0;
 const ok = (c, m) => { console.log((c ? "OK    " : "FALLO ") + m); if (!c) fallos++; };

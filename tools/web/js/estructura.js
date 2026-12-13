@@ -156,7 +156,7 @@ function analizarMkv(u8, filas, arbol) {
     }
   };
   const uint = (d, fin) => { let v = 0; for (let k = d; k < fin; k++) v = v * 256 + u8[k]; return v; };
-  const txt = (d, fin) => String.fromCharCode(...u8.subarray(d, fin)).replace(/\0+$/, "");
+  const txt = (d, fin) => RP.sinNulos(String.fromCharCode(...u8.subarray(d, fin)));
   const flt = (d, fin) => (fin - d === 4 ? dv.getFloat32(d) : dv.getFloat64(d));
   elementos(0, u8.length, (id, d, fin, i) => {
     if (nodos++ < MAX_NODOS) arbol.push({ n: 0, nombre: EBML_NOMBRES[id] || `0x${id.toString(16)}`, off: i, tam: fin - i });

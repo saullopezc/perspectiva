@@ -1,0 +1,2 @@
+# Python de tools/ y tests/: formato (ruff format). Las reglas de lint las fija el CI de calidad.
+line-length = 110

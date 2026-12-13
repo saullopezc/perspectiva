@@ -15,6 +15,9 @@ herramienta no los envía a ningún sitio.
 - **Publicada:** `python3 -I tools/publicar_web.py DESTINO` genera una carpeta estática (`index.html`, módulos, fuentes
   con su licencia, `LICENSE.txt`, `NOTICE.txt`, `version.json`, `LEEME.txt` y `SHA256SUMS`) para cualquier alojamiento de
   páginas estáticas. Sitio: <https://saullopezc.github.io/perspectiva/> (botón *Actualizar* para traer la última versión).
+- **Comprobar un despliegue:** `python3 -I tools/comprobar_despliegue.py [COMMIT]` (por defecto `origin/main`) espera a que
+  termine la CI de ese push, exige que el despliegue haya pasado y compara la versión del sitio con la que sale de
+  publicar ese commit en limpio. Mirar `version.json` sin más no basta: el despliegue puede seguir en cola.
 - **Ayuda:** botón *Ayuda* (o `F1`) dentro de la página; el mismo texto está en [docs/MANUAL_perspectiva.md](docs/MANUAL_perspectiva.md).
 
 ## Qué hace
@@ -48,6 +51,25 @@ node tests/web/test_logica.js
 node tests/web/test_estructura.js /tmp/insumos/estructura
 python3 tests/web/qa_edicion.py /tmp/insumos/muestras        # QA_NAV=firefox para Firefox
 ```
+
+## Formato y calidad
+
+El formato se aplica solo antes de cada commit con [pre-commit](https://pre-commit.com): `ruff format` para Python e
+higiene (espacios, fin de fichero, YAML) para el resto. El JavaScript y el HTML no se reformatean. Una vez por clon:
+
+```sh
+sudo apt install pre-commit && pre-commit install
+pre-commit run --all-files        # revisar todo el repositorio a mano
+```
+
+Si el commit se detiene con `files were modified by this hook`, el formato ya quedó corregido: `git add` y repetir el commit.
+
+El CI de calidad de GitLab repite ese formato (`quality:format`) y falla si hay hallazgos de severidad Alta. Un falso positivo
+se suprime en su línea con `nosemgrep: <regla>` y el motivo. Las acciones de GitHub van fijadas al commit, con su versión en el
+comentario: al actualizarlas se cambian los dos.
+
+SonarQube informa y no detiene el CI. Su alcance está en `sonar-project.properties`: `tools/` y `.github/` son código y `tests/`,
+pruebas. La cobertura no se exige porque las pruebas abren la herramienta en un navegador y no la miden.
 
 ## Licencias
 

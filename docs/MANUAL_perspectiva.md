@@ -2,7 +2,7 @@
 id: manual-perspectiva
 tipo: manual
 proyecto: Perspectiva (tools/web)
-actualizado: 2026-11-19
+actualizado: 2026-11-27
 estado: vigente
 version: 2.0
 clasificacion: C1
@@ -56,6 +56,11 @@ comparar, y el botón lo dice.
 | Lienzo y geometría | la imagen original; aquí se elige qué zona se trabaja. Arrastrar mueve la imagen; un clic marca un punto |
 | Salida | el resultado con los ajustes aplicados, en un marco fijo: rueda para ampliar hacia el cursor, arrastrar para moverlo, doble clic para verlo entero |
 | Panel lateral | bloques plegables con los controles; cada bloque con controles tiene **↺** para volver a sus valores por defecto |
+
+En el **móvil** o en una tableta en vertical (ventana de 820 px de ancho o menos, o de 520 px de alto o menos) todo va en una
+columna que se desplaza entera: carrusel, lienzo y salida arriba y el panel debajo; su posición no se elige. Con el dedo,
+tocar marca un punto, arrastrar un punto lo mueve y arrastrar fuera de los puntos mueve la imagen; para ampliar están los
+botones **＋**/**－** del lienzo y el deslizador de zoom de la salida.
 
 ## 4. Flujo de trabajo recomendado
 
@@ -245,10 +250,14 @@ imágenes nítidas y grandes la comparación trabaja por bloques para no bloquea
   **lienzo tal como se ve** (con el zoom y los puntos marcados), fuente original o apilado, en PNG, TIFF, BMP o PPM (sin pérdida) o
   JPEG, WebP o AVIF (con pérdida, con aviso). Escala 1× (píxeles reales) a 8×. Cada exportación anota MD5, SHA-1,
   SHA-256 y SHA-512.
-- **Registro JSON**: fuente (hashes, origen), zona trabajada, parámetros, plantilla, comparación, integridad, ELA,
+- **Registro JSON**: versión de la herramienta, fuente (hashes, origen), zona trabajada, parámetros, procesamiento
+  descrito paso a paso, plantilla, comparación, integridad, ELA,
   apilado, exportaciones y retiradas. **Reproducir JSON** lo vuelve a aplicar sobre la misma fuente (mismo SHA-256).
 - **Informe de análisis**: HTML de un solo fichero, sin dependencias externas, con lo anterior en forma legible e
-  imágenes incrustadas; solo lista los parámetros que difieren de los valores por defecto. Incluye **Vista y navegador**:
+  imágenes incrustadas. **Procesamiento aplicado** detalla, en su orden, cada ajuste usado (color, escala de grises,
+  ruido, CLAHE, auto-niveles, nitidez…): algoritmo, todos sus parámetros —también los que están en su valor por
+  defecto—, cálculo exacto y lo medido en la imagen, como el rango de auto-niveles. Aparte lista los parámetros que
+  difieren de los valores por defecto. Incluye **Vista y navegador**:
   capturas del lienzo y de la salida tal como se veían, y la configuración con que se veían (navegador, ventana,
   pantalla, densidad de píxeles —cambia con el zoom del navegador—, zooms y encuadres, panel, tema, idioma y zona
   horaria), para repetir la observación en las mismas condiciones. El registro JSON guarda los mismos datos. Su propio hash queda anotado

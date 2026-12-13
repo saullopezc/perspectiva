@@ -7,20 +7,32 @@
 "use strict";
 window.RP = window.RP || {};
 
-// pts (mediaTime) del fotograma presentado; lo actualiza requestVideoFrameCallback
+// pts (mediaTime) del fotograma presentado; lo actualiza requestVideoFrameCallback. Es null desde que se busca otro
+// instante hasta que el navegador confirma el fotograma nuevo: en un equipo lento el aviso llega tarde, o llega antes el
+// del fotograma anterior, y darlo por bueno rotulaba la captura con un numero que no era el suyo.
 RP.ptsPresentado = null;
+let ptsCaduco = null; // el de antes de la ultima busqueda
+RP.reiniciarPts = () => { RP.ptsPresentado = ptsCaduco = null; };
+RP.anotarPts = (pts) => {
+  if (pts === ptsCaduco) return false;
+  ptsCaduco = null; RP.ptsPresentado = pts; return true;
+};
 const hayRVFC = typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype;
 const esperarPresentacion = (video) => new Promise((ok) => {
   if (!hayRVFC) return ok(null);
-  let hecho = false;
-  const id = video.requestVideoFrameCallback((_, m) => { hecho = true; RP.ptsPresentado = m.mediaTime; ok(m.mediaTime); });
-  setTimeout(() => { if (!hecho) { video.cancelVideoFrameCallback(id); ok(RP.ptsPresentado); } }, 400);
+  let id = 0;
+  const limite = setTimeout(() => { video.cancelVideoFrameCallback(id); ok(RP.ptsPresentado); }, 400);
+  const aviso = (_, m) => {
+    if (RP.anotarPts(m.mediaTime)) { clearTimeout(limite); ok(m.mediaTime); } else id = video.requestVideoFrameCallback(aviso);
+  };
+  id = video.requestVideoFrameCallback(aviso);
 });
 
-// Busca t y espera a que el fotograma correspondiente se presente; devuelve su pts (o null)
+// Busca t y espera a que el fotograma correspondiente se presente; devuelve su pts (o null: vale currentTime)
 RP.irA = async (video, t) => {
   t = Math.max(0, Math.min(video.duration || t, t));
   if (Math.abs(video.currentTime - t) < 1e-4) return RP.ptsPresentado;
+  ptsCaduco = RP.ptsPresentado ?? ptsCaduco; RP.ptsPresentado = null;
   const presentado = esperarPresentacion(video);
   await new Promise((ok) => { video.addEventListener("seeked", ok, { once: true }); video.currentTime = t; });
   return presentado;

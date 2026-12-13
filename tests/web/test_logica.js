@@ -7,10 +7,24 @@
 // Modified Date: 2026-11-19
 // -----------------------------------------------------------------------------
 "use strict";
-const fs = require("fs"), path = require("path"), vm = require("vm");
+const fs = require("fs"), path = require("path"), { spawnSync } = require("child_process");
 global.window = global;
 global.ImageData = class { constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); } };
-for (const f of ["nucleo", "interpolacion", "filtros", "hexa", "geometria", "exportar", "referencias", "hipotesis", "sintesis", "hashes", "integridad", "mapas", "clonado"]) vm.runInThisContext(fs.readFileSync(path.join(__dirname, "../../tools/web/js", f + ".js"), "utf8"));
+require("../../tools/web/js/nucleo.js");
+require("../../tools/web/js/interpolacion.js");
+require("../../tools/web/js/filtros.js");
+require("../../tools/web/js/hexa.js");
+require("../../tools/web/js/geometria.js");
+require("../../tools/web/js/exportar.js");
+require("../../tools/web/js/referencias.js");
+require("../../tools/web/js/hipotesis.js");
+require("../../tools/web/js/sintesis.js");
+require("../../tools/web/js/hashes.js");
+require("../../tools/web/js/integridad.js");
+require("../../tools/web/js/mapas.js");
+require("../../tools/web/js/clonado.js");
+require("../../tools/web/js/metadatos.js");
+require("../../tools/web/js/metadatos_video.js");
 let fallos = 0;
 const ok = (c, m) => { console.log((c ? "OK    " : "FALLO ") + m); if (!c) fallos++; };
 
@@ -21,7 +35,8 @@ for (const f of fs.readdirSync(dirJs).filter((x) => x.endsWith(".js")))
   for (const m of fs.readFileSync(path.join(dirJs, f), "utf8").matchAll(/^(?:const|let|class|(?:async\s+)?function)\s+([A-Za-z_$][\w$]*)/gm))
     (declarados[m[1]] = declarados[m[1]] || []).push(f);
 const sintaxis = fs.readdirSync(dirJs).filter((x) => x.endsWith(".js")).flatMap((f) => {
-  try { new vm.Script(fs.readFileSync(path.join(dirJs, f), "utf8"), { filename: f }); return []; } catch (e) { return [`${f}: ${e.message}`]; }
+  const r = spawnSync(process.execPath, ["--check", path.join(dirJs, f)], { encoding: "utf8" }); // solo compila, no ejecuta
+  return r.status === 0 ? [] : [`${f}: ${r.stderr || r.error}`];
 });
 ok(!sintaxis.length, `todos los modulos de tools/web/js compilan (incluidos los de interfaz, que aqui no se ejecutan)${sintaxis.length ? ": " + sintaxis.join("; ") : ""}`);
 const repetidos = Object.entries(declarados).filter(([, fs2]) => fs2.length > 1);
@@ -92,6 +107,92 @@ const [ay, ax] = RP.alinear(barra, RP.luminancia(desplazada, n), 32, 32, 4);
 ok(ay === -2 && ax === 1, `alinear recupera el desplazamiento (${ay}, ${ax})`);
 const cad = RP.cadenaAjustes({ w: 4, h: 2, rgb: new Float32Array(24).fill(200) }, { gris: true, ruido: "no", movimiento: false, campoPlano: "no", clahe: false, autoNiveles: false, negro: 0, blanco: 255, gamma: 1, brillo: 0, contraste: 0, enfoque: 0, vista: "normal", binarizar: false, negativo: true });
 ok(cad.data[0] === 55, "cadena: negativo 200 -> 55");
+
+// valores de los controles de color, ruido y luminancia en su posicion neutra (los del HTML)
+const AJUSTES_NEUTROS = { gananciaR: 1, gananciaG: 1, gananciaB: 1, temperatura: 0, saturacion: 1, tono: 0, modoGris: "color", mezclaR: 1, mezclaG: 0, mezclaB: 0, gris: false,
+  ruido: "no", ruidoRadio: 1, ruidoRango: 25, movimiento: false, movLong: 5, movAng: 0, movIters: 15, campoPlano: "no", campoSigma: 15, clahe: false, claheClip: 2.5, claheTx: 4, claheTy: 2,
+  autoNiveles: false, negro: 0, blanco: 255, gamma: 1, brillo: 0, contraste: 0, enfoque: 0, radioEnf: 2, vista: "normal", binarizar: false, umbral: 128, negativo: false };
+
+// descripcion del procesamiento (informe y registro): cada ajuste que cambia la salida aparece, y solo ese
+{
+  const w = 48, h = 32, N = w * h, base = AJUSTES_NEUTROS;
+  const rgb = Float32Array.from({ length: N * 3 }, (_, i) => 60 + ((i * 7919) % 97) + ((i / 3) % w)); // sin azar: repetible
+  const correr = (c) => { const P = { ...base, ...c }, m = {}; return { P, sal: RP.cadenaAjustes({ w, h, rgb }, P, m).data, pasos: RP.describirAjustes(P, m) }; };
+  const iguales = (a, b) => a.every((v, i) => v === b[i]), neutra = correr({});
+  ok(neutra.pasos.length === 0, "descripcion: sin ajustes no hay pasos");
+  const uno = { color: { tono: 40 }, "escala de grises": { gris: true }, "reduccion de ruido": { ruido: "mediana" }, "deconvolucion de movimiento": { movimiento: true }, "campo plano": { campoPlano: "dividir" },
+    CLAHE: { clahe: true }, "auto-niveles": { autoNiveles: true }, niveles: { gamma: 1.4 }, "brillo y contraste": { contraste: 30 }, nitidez: { enfoque: 120 }, gradiente: { vista: "sobel" }, binarizado: { binarizar: true }, negativo: { negativo: true } };
+  ok(Object.keys(uno).length === RP.ORDEN.length, `descripcion: se prueban los ${RP.ORDEN.length} pasos de la cadena`);
+  const mal = Object.entries(uno).filter(([n, c]) => { const r = correr(c); return iguales(r.sal, neutra.sal) || r.pasos.length !== 1 || r.pasos[0].paso !== n || !r.pasos[0].algoritmo || !r.pasos[0].calculo; }).map(([n]) => n);
+  ok(!mal.length, `descripcion: cada ajuste que cambia la salida da su paso y ninguno mas${mal.length ? ": falla " + mal : ""}`);
+  const todo = correr(Object.assign({}, ...Object.values(uno)));
+  ok(todo.pasos.map((x) => x.paso).join() === Object.keys(uno).join(), "descripcion: con todo activado, los pasos salen en el orden de la cadena");
+  ok(!/undefined|NaN|null/.test(JSON.stringify([todo.pasos, ...["R", "bt601", "mezcla"].map((m) => correr({ gris: true, modoGris: m }).pasos), ...["gaussiano", "bilateral"].map((m) => correr({ ruido: m }).pasos)])), "descripcion: ningun valor sin definir");
+  // reproducir grises + CLAHE + auto-niveles solo con lo que dice la descripcion
+  const r = correr({ gris: true, clahe: true, autoNiveles: true }), [g, c, a] = r.pasos.map((x) => x.parametros);
+  const rehacer = (lo) => {
+    const L = new Float32Array(N).map((_, i) => g.pesoR * rgb[i * 3] + g.pesoG * rgb[i * 3 + 1] + g.pesoB * rgb[i * 3 + 2]);
+    return RP.aImageData([RP.clahe(L, w, h, c.teselasX, c.teselasY, c.limite).map((v) => ((v - lo) * 255) / Math.max(1, a.maximoMedido - lo))], w, h).data;
+  };
+  const dif = (x) => x.reduce((m, v, i) => Math.max(m, Math.abs(v - r.sal[i])), 0);
+  ok(r.pasos.length === 3 && dif(rehacer(a.minimoMedido)) <= 1, `grises + CLAHE + auto-niveles rehechos con la descripcion: diferencia maxima ${dif(rehacer(a.minimoMedido))} nivel (por el redondeo a 4 decimales)`);
+  ok(dif(rehacer(a.minimoMedido + 10)) > 1, "control: con otro minimo la salida no coincide");
+}
+
+// el valor de cada ajuste, frente a su formula escrita aqui aparte (sin las funciones de la herramienta). Se pasa por la
+// cadena completa con los mismos parametros que ponen los controles, asi que tambien se comprueba como los traduce.
+// Cada caso lleva su control: con otro valor del parametro la formula ya no coincide.
+{
+  const w = 40, h = 24, N = w * h, X = (i) => i % w, Y = (i) => Math.floor(i / w);
+  const img = Float32Array.from({ length: N }, (_, i) => 30.5 + 3 * X(i) + 2 * Y(i) + ((i * 7919) % 23)); // gradiente con textura; nunca entero
+  const rgb = new Float32Array(N * 3);
+  img.forEach((v, i) => rgb.fill(v, i * 3, i * 3 + 3));
+  const salida = (c, fuente = rgb) => { const d = RP.cadenaAjustes({ w, h, rgb: fuente }, { ...AJUSTES_NEUTROS, gris: true, ...c }).data; return Float32Array.from({ length: N }, (_, i) => d[i * 4]); };
+  const recorte = (v) => Math.min(255, Math.max(0, v)), en = (a, x, y) => a[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+  const difMax = (s, o) => s.reduce((m, v, i) => Math.max(m, Math.abs(v - Math.round(recorte(o[i])))), 0);
+  const gauss2d = (a, s) => { // ventana completa (no separable), radio 3 sigma y bordes replicados
+    const r = Math.ceil(3 * s);
+    return a.map((_, i) => { let t = 0, p = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const k = Math.exp(-(dx * dx) / (2 * s * s)) * Math.exp(-(dy * dy) / (2 * s * s)); t += k * en(a, X(i) + dx, Y(i) + dy); p += k; } return t / p; });
+  };
+  const bilateral = (a, se, sr) => {
+    const r = Math.ceil(2 * se);
+    return a.map((c, i) => { let t = 0, p = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const v = en(a, X(i) + dx, Y(i) + dy), k = Math.exp(-(dx * dx + dy * dy) / (2 * se * se) - ((v - c) ** 2) / (2 * sr * sr)); t += k * v; p += k; } return t / p; });
+  };
+  const niveles = (n, b, g) => img.map((v) => 255 * Math.pow(Math.min(1, Math.max(0, (v - n) / Math.max(1, b - n))), 1 / g));
+  const brilloContraste = (b, c) => img.map((v) => ((259 * (c + 255)) / (255 * (259 - c))) * (v - 128) + 128 + b);
+  const nitidez = (e, s) => { const g = gauss2d(img, s); return img.map((v, i) => v + (e / 100) * (v - g[i])); };
+  const casos = [
+    ["filtro gaussiano (radio 3 -> sigma 1.5)", { ruido: "gaussiano", ruidoRadio: 3 }, gauss2d(img, 1.5), gauss2d(img, 3)],
+    ["filtro bilateral (sigma 2 px, rango 25)", { ruido: "bilateral", ruidoRadio: 2, ruidoRango: 25 }, bilateral(img, 2, 25), bilateral(img, 1, 25)],
+    ["niveles (negro 40, blanco 200, gamma 1.6)", { negro: 40, blanco: 200, gamma: 1.6 }, niveles(40, 200, 1.6), niveles(40, 200, 1 / 1.6)],
+    ["brillo 20 y contraste 60", { brillo: 20, contraste: 60 }, brilloContraste(20, 60), brilloContraste(0, 60)],
+    ["nitidez 150 (radio 4 -> sigma 2)", { enfoque: 150, radioEnf: 4 }, nitidez(150, 2), nitidez(150, 1)],
+    ["binarizado (umbral 100)", { binarizar: true, umbral: 100 }, img.map((v) => (v >= 100 ? 255 : 0)), img.map((v) => (v >= 120 ? 255 : 0))],
+  ];
+  for (const [n, c, bien, mal] of casos) {
+    const s = salida(c), d = difMax(s, bien), dm = difMax(s, mal);
+    ok(d <= 1 && dm > 1, `${n} = su formula (diferencia ${d}; control con otro parametro: ${dm})`);
+  }
+  // CLAHE: con una tesela y sin recorte es la ecualizacion clasica; con recorte, cada nivel aporta como mucho el limite
+  // mas su parte del exceso; con varias teselas, el pixel del centro de cada una usa solo la tabla de su tesela
+  const ent = Float32Array.from(img, Math.floor), rgbE = new Float32Array(N * 3);
+  ent.forEach((v, i) => rgbE.fill(v, i * 3, i * 3 + 3));
+  const tabla = (vals, clip) => {
+    const hist = new Array(256).fill(0); vals.forEach((v) => hist[Math.round(v)]++);
+    const lim = Math.max(1, (clip * vals.length) / 256), exceso = hist.reduce((t, v) => t + Math.max(0, v - lim), 0);
+    let acc = 0; return hist.map((v) => { acc += Math.min(v, lim) + exceso / 256; return (acc * 255) / vals.length; });
+  };
+  const tesela = (i, j, tx, ty) => { const tw = w / tx, th = h / ty, v = []; for (let y = Math.floor(j * th); y < Math.floor((j + 1) * th); y++) for (let x = Math.floor(i * tw); x < Math.floor((i + 1) * tw); x++) v.push(ent[y * w + x]); return v; };
+  const he = tabla([...ent], 256), heMal = tabla([...ent], 1);
+  const s1 = salida({ clahe: true, claheTx: 1, claheTy: 1, claheClip: 256 }, rgbE);
+  ok(difMax(s1, ent.map((v) => he[v])) <= 1 && difMax(s1, ent.map((v) => heMal[v])) > 1, `CLAHE 1x1 sin recorte = ecualizacion del histograma (diferencia ${difMax(s1, ent.map((v) => he[v]))})`);
+  const t2 = tabla([...ent], 2), s2 = salida({ clahe: true, claheTx: 1, claheTy: 1, claheClip: 2 }, rgbE);
+  ok(difMax(s2, ent.map((v) => t2[v])) <= 1 && difMax(s2, ent.map((v) => he[v])) > 1, `CLAHE 1x1 limite 2 = histograma recortado y exceso repartido (diferencia ${difMax(s2, ent.map((v) => t2[v]))})`);
+  const s4 = salida({ clahe: true, claheTx: 4, claheTy: 2, claheClip: 256 }, rgbE), centros = [];
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) { const x = (i + 0.5) * (w / 4), y = (j + 0.5) * (h / 2), v = ent[y * w + x]; centros.push([s4[y * w + x], tabla(tesela(i, j, 4, 2), 256)[v], he[v]]); }
+  ok(centros.every(([s, t]) => Math.abs(s - Math.round(t)) <= 1) && centros.some(([s, , g]) => Math.abs(s - Math.round(g)) > 1),
+    "CLAHE 4x2: el centro de cada tesela usa su propia tabla (control: la tabla global no coincide)");
+}
 
 // color
 const azul = new Float32Array([30, 60, 200, 250, 250, 250]); // pixel azul (caracter) y blanco (fondo)
@@ -230,7 +331,7 @@ for (const esc of [2, 4, 8]) { // pixeles de la salida por pixel de la camara: e
   ok(rk.every((x) => x.delta === 0), `control: degradacion total -> empate exacto entre las ${rk.length} candidatas (delta max ${Math.min(...rk.map((x) => x.delta))})`);
 }
 
-// hashes: vectores del RFC 1321 (MD5) y CRC32 de "123456789"; contraste con el crypto de Node en los bordes de bloque
+// hashes: vectores del RFC 1321 (MD5) y CRC32 de "123456789"; en los bordes de bloque, valores calculados con hashlib de Python
 const te = (t) => new TextEncoder().encode(t);
 const vMD5 = { "": "d41d8cd98f00b204e9800998ecf8427e", a: "0cc175b9c0f1b6a831c399e269772661", abc: "900150983cd24fb0d6963f7d28e17f72",
   "message digest": "f96b697d7cb7938d525a2f31aaf161d0", abcdefghijklmnopqrstuvwxyz: "c3fcd3d76192e4007dfb496cca67e13b",
@@ -238,11 +339,50 @@ const vMD5 = { "": "d41d8cd98f00b204e9800998ecf8427e", a: "0cc175b9c0f1b6a831c39
   ["1234567890".repeat(8)]: "57edf4a22be3c955ac49da2e2107b67a" };
 ok(Object.entries(vMD5).every(([t, h]) => RP.md5(te(t)) === h), "MD5: los 7 vectores del RFC 1321");
 ok(RP.crc32(te("123456789")) === "cbf43926", "CRC32 de '123456789' = cbf43926");
-const nodeCrypto = require("crypto");
-const largos = [0, 1, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 129, 1000, 100003];
-const difs = largos.filter((n) => { const b = nodeCrypto.randomBytes(n); return RP.md5(new Uint8Array(b)) !== nodeCrypto.createHash("md5").update(b).digest("hex"); });
-ok(!difs.length, `MD5 igual al de Node en ${largos.length} longitudes (bordes de bloque de 64 bytes)${difs.length ? ": difiere en " + difs : ""}`);
+// hashlib.md5(bytes((i * 31 + 7) & 255 for i in range(n))).hexdigest()
+const patronMD5 = {
+  0: "d41d8cd98f00b204e9800998ecf8427e",
+  1: "89e74e640b8c46257a29de0616794d5d",
+  55: "c9e512626618c9980ef21a96597af94c",
+  56: "ecde7caa08e9f5657c863df107cac60a",
+  57: "b17b1a018dd6a4d1edda8aca15f17846",
+  63: "2f0301069e1c40af7f6c8f843b1b13f2",
+  64: "b6bf87c24b1bc334e2541387a92b981b",
+  65: "f168246f08b6134d66bd2a10343fa9f1",
+  119: "d5dc3d8264de3aa24dee105910ee27fe",
+  120: "bcc139b3848923904860d1eefd6e5923",
+  127: "27670172396247fa5f68637f13f8933d",
+  128: "3e85b70ffc8df5c735ecf2a8f14f1bee",
+  129: "e45ecac9930fe93de302f98ba673ba36",
+  1000: "2b1e78d5765de9e10495a01412a1cf22",
+  100003: "93439fea539e4ab04241007ef85abb39",
+};
+const difs = Object.keys(patronMD5).filter((n) => RP.md5(Uint8Array.from({ length: +n }, (_, i) => (i * 31 + 7) & 255)) !== patronMD5[n]);
+ok(!difs.length, `MD5 igual al de hashlib en ${Object.keys(patronMD5).length} longitudes (bordes de bloque de 64 bytes)${difs.length ? ": difiere en " + difs : ""}`);
 ok(RP.md5(te("abd")) !== vMD5.abc, "control: MD5 de otro texto es distinto");
+
+// ficheros hechos para que una expresion regular retroceda: la lectura de metadatos no puede bloquear la pagina
+ok([["", ""], ["a", "a"], ["\0", ""], ["a\0\0", "a"], ["\0a\0", "\0a"], ["a\0b", "a\0b"], ["\0\0a", "\0\0a"]].every(([t, e]) => RP.sinNulos(t) === e), "sinNulos quita solo los nulos del final");
+{
+  const N = 100000, le32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; }, be32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32BE(v); return b; };
+  const nulos = Buffer.alloc(N); nulos[N - 1] = 120; // miles de nulos que no estan al final
+  const caja = (t, d) => Buffer.concat([be32(d.length + 8), Buffer.from(t), d]);
+  const ebml = (id, d) => Buffer.concat([Buffer.from(id, "hex"), Buffer.from([1, 0, 0, 0]), be32(d.length), d]);
+  const trozo = (t, d) => Buffer.concat([Buffer.from(t), le32(d.length), d]);
+  const hostiles = {
+    TIFF: Buffer.concat([Buffer.from("49492a0008000000" + "0100" + "0e010200", "hex"), le32(N), le32(26), le32(0), nulos]),
+    "WEBP/RIFF": trozo("RIFF", Buffer.concat([Buffer.from("AVI "), trozo("LIST", Buffer.concat([Buffer.from("INFO"), trozo("INAM", nulos)]))])),
+    "MP4/ISO-BMFF": caja("moov", caja("udta", caja("titl", Buffer.concat([Buffer.alloc(6), nulos])))),
+    "MKV/WebM": ebml("18538067", ebml("1549a966", ebml("4d80", nulos))),
+    PDF: Buffer.from("%PDF-1.4" + "/Title(".repeat(N / 7)),
+    XMP: Buffer.from("<x:xmpmeta" + "<a:a ".repeat(N / 5) + "</x:xmpmeta>"),
+  };
+  for (const [tipo, b] of Object.entries(hostiles)) {
+    const t0 = performance.now(); RP.metadatos(new Uint8Array(b), {}, { tipo }).catch(() => {}); // sin await: estos tipos se leen de forma sincrona
+    const ms = performance.now() - t0;
+    ok(ms < 1000, `${tipo} manipulado de ${b.length} B: metadatos en ${ms.toFixed(0)} ms (limite 1000)`);
+  }
+}
 
 // integridad: DQT sintetico de libjpeg (calidad conocida) -> se lee y se estima exacto; tabla propia -> no estandar
 const dqt = (tabs) => { const b = [0xff, 0xd8]; for (const [id, nat] of tabs) { const zz = RP.ZIGZAG.map((n) => nat[n]); b.push(0xff, 0xdb, 0, 67, id, ...zz); } b.push(0xff, 0xda, 0, 2); return Uint8Array.from(b); };

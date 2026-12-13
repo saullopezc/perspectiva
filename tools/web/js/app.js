@@ -5,7 +5,7 @@
 // Author: Saul López
 // Date:   2026-11-13
 // Modified By: Saul López
-// Modified Date: 2026-11-19
+// Modified Date: 2026-11-27
 // -----------------------------------------------------------------------------
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -14,7 +14,7 @@ const videos = [];    // {nombre, sha256, url, analisis}
 let actual = -1, sel = -1, arrastrando = -1, paneando = null, rot90 = 0;
 const vista = { s: 1, ox: 0, oy: 0 };
 const pila = [];
-let ultimaPlana = null, limpia = null, ultimosPasos = null;
+let ultimaPlana = null, limpia = null, ultimosPasos = null, ultimasMedidas = null;
 const COLORES = ["#ff6b6b", "#ffd24d", "#5dff96", "#5aa9ff"];
 const cvF = $("fuente"), ctxF = cvF.getContext("2d"), cvS = $("salida"), ctxS = cvS.getContext("2d"), lupa = $("lupa").getContext("2d");
 const video = $("video");
@@ -58,7 +58,8 @@ async function cargarArchivoSinAviso(f) {
   const A = { nombre: f.name || "pegado", sha256: sha, analisis, meta: await RP.metadatos(u8, f, analisis), u8: null, hashes: null };
   // los demas hashes (MD5 en JS tarda ~1 s por cada 100-200 MB) se calculan sin retrasar la carga
   analizarArchivoDiferido(A, u8); // formato, codecs, estructura y entropia (archivo_ui.js)
-  RP.hashes(buf).then((h) => { A.hashes = h; if (+$("selArchivo").value === archivos.indexOf(A)) $("metaInfo").textContent = textoMeta(A); });
+  const refrescarMeta = () => { if (+$("selArchivo").value === archivos.indexOf(A)) $("metaInfo").textContent = textoMeta(A); };
+  RP.hashes(buf).then((h) => { A.hashes = h; refrescarMeta(); }).catch((err) => { A.errorHashes = err.message; refrescarMeta(); });
   $("ocupado").textContent = "";
   const o = document.createElement("option"); o.value = archivos.length; archivos.push(A); $("selArchivo").appendChild(o);
   const esVideo = (f.type || "").startsWith("video/") || (["MP4/ISO-BMFF", "MKV/WebM"].includes(analisis.tipo) && !/heic|avif/i.test(f.name));
@@ -98,10 +99,10 @@ function mostrarArchivo(A, prefijo = "") {
     b.title = "Lo abre como imagen nueva (con sus propios metadatos y SHA-256)"; b.onclick = () => abrirIncrustado(A, x); caja.appendChild(b);
   });
 }
-const textoMeta = (A) => (A.prefijo || "") + RP.informeHashes(A.hashes) + "\n\n" + RP.informeMetadatos(A.meta);
+const textoMeta = (A) => (A.prefijo || "") + (A.errorHashes ? `Hashes: no se pudieron calcular (${A.errorHashes})` : RP.informeHashes(A.hashes)) + "\n\n" + RP.informeMetadatos(A.meta);
 $("btnCopiarHashes").onclick = async () => {
   const A = archivos[+$("selArchivo").value];
-  if (!A || !A.hashes) { alert(A ? "Los hashes aun se estan calculando" : "No hay archivo"); return; }
+  if (!A || !A.hashes) { alert(!A ? "No hay archivo" : A.errorHashes ? "No se pudieron calcular los hashes: " + A.errorHashes : "Los hashes aun se estan calculando"); return; }
   const t = `${A.nombre}\n` + RP.informeHashes(A.hashes) + `\ncalculado: ${new Date().toISOString()} (Perspectiva)\n`;
   try { await navigator.clipboard.writeText(t); $("ocupado").textContent = "hashes copiados"; } catch (err) { alert("No se pudo copiar: " + err.message); }
 };
@@ -235,13 +236,13 @@ function seguirFotogramas() {
       const ord = [...deltas].sort((a, b) => a - b), med = ord[ord.length >> 1];
       if (med > 0) $("fpsMedido").textContent = `≈ ${(1 / med).toFixed(2)} fps medidos`;
     }
-    prev = m; RP.ptsPresentado = m.mediaTime; mostrarT(m.mediaTime);
+    prev = m; RP.anotarPts(m.mediaTime); mostrarT();
     video.requestVideoFrameCallback(cb);
   };
   video.requestVideoFrameCallback(cb);
 }
 video.addEventListener("timeupdate", () => { if (!("requestVideoFrameCallback" in HTMLVideoElement.prototype)) mostrarT(video.currentTime); });
-video.addEventListener("loadedmetadata", () => { RP.ptsPresentado = null; deltas.length = 0; mostrarT(0); seguirFotogramas(); });
+video.addEventListener("loadedmetadata", () => { RP.reiniciarPts(); deltas.length = 0; mostrarT(0); seguirFotogramas(); });
 $("btnUsarFps").onclick = () => { const m = /([\d.]+)/.exec($("fpsMedido").textContent); if (m) { $("fps").value = (+m[1]).toFixed(2); mostrarT(); } };
 $("btnDesdeAqui").onclick = () => { video.pause(); $("rDesde").value = video.currentTime.toFixed(3); };
 $("btnHastaAqui").onclick = () => { video.pause(); $("rHasta").value = video.currentTime.toFixed(3); };
@@ -374,17 +375,18 @@ function tablaPuntos() {
   tb.querySelectorAll("input").forEach((inp) => (inp.onchange = () => { P[+inp.dataset.i][+inp.dataset.k] = parseFloat(inp.value); dibujarFuente(); procesar(); }));
 }
 cvF.addEventListener("contextmenu", (e) => e.preventDefault());
-cvF.addEventListener("mousedown", (e) => {
-  const F = F0(); if (!F) return;
-  const [cx, cy] = posRaton(e), P = editables(F);
-  const cerca = P.findIndex(([x, y]) => { const [a, b] = aCanvas(x, y); return Math.hypot(a - cx, b - cy) < 12 * (devicePixelRatio || 1); });
+// eventos pointer: el mismo codigo sirve al raton, al dedo y al lapiz (el dedo, con un radio de agarre mayor)
+cvF.addEventListener("pointerdown", (e) => {
+  const F = F0(); if (!F || !e.isPrimary) return;
+  const [cx, cy] = posRaton(e), P = editables(F), radio = e.pointerType === "touch" ? 24 : 12;
+  const cerca = P.findIndex(([x, y]) => { const [a, b] = aCanvas(x, y); return Math.hypot(a - cx, b - cy) < radio * (devicePixelRatio || 1); });
   if (e.button === 0 && cerca >= 0) arrastrando = sel = cerca;
   else if (e.button === 0) clicPendiente = { cx, cy, ox: vista.ox, oy: vista.oy, movido: false }; // clic = punto; arrastrar = mover la vista
   else paneando = [cx, cy, vista.ox, vista.oy];
   dibujarFuente();
 });
-window.addEventListener("mousemove", (e) => {
-  if (!F0()) return;
+window.addEventListener("pointermove", (e) => {
+  if (!F0() || !e.isPrimary) return;
   const [cx, cy] = posRaton(e);
   if (arrastrando >= 0) { editables()[arrastrando] = aImg(cx, cy); dibujarFuente(); procesar(); }
   else if (clicPendiente) {
@@ -395,14 +397,17 @@ window.addEventListener("mousemove", (e) => {
   if (e.target === cvF) dibujarLupa(cx, cy);
 });
 let clicPendiente = null;
-window.addEventListener("mouseup", () => {
-  const c = clicPendiente, F = F0(); clicPendiente = null; cvF.style.cursor = "";
+function soltarLienzo(e) {
+  if (!e.isPrimary) return;
+  const c = e.type === "pointercancel" ? null : clicPendiente, F = F0(); clicPendiente = null; cvF.style.cursor = "";
   if (c && !c.movido && F) { // clic sin mover: anade un punto si caben mas
     const P = editables(F);
     if (P.length < maxPuntos()) { P.push(aImg(c.cx, c.cy)); if (modo() === "control") anotarReferencia(F); sel = P.length - 1; dibujarFuente(); procesar(); }
   }
   arrastrando = -1; paneando = null;
-});
+}
+window.addEventListener("pointerup", soltarLienzo);
+window.addEventListener("pointercancel", soltarLienzo);
 cvF.addEventListener("wheel", (e) => { e.preventDefault(); const [cx, cy] = posRaton(e); zoomEn(e.deltaY < 0 ? 1.2 : 1 / 1.2, cx, cy); }, { passive: false });
 window.addEventListener("keydown", (e) => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) && e.target.type !== "range") return;
@@ -490,7 +495,7 @@ function procesarYa() {
   let plana = rectificarPlano(F0(), P);
   ultimaPlana = plana;
   if ($("verPila").checked && pila.length) plana = apilado(plana);
-  limpia = RP.cadenaAjustes(plana, P);
+  ultimasMedidas = {}; limpia = RP.cadenaAjustes(plana, P, ultimasMedidas);
   const z = +$("zoomSalida").value, tmp = document.createElement("canvas");
   tmp.width = limpia.width; tmp.height = limpia.height; tmp.getContext("2d").putImageData(limpia, 0, 0);
   cvS.width = Math.max(1, Math.round(limpia.width * z)); cvS.height = Math.max(1, Math.round(limpia.height * z));
@@ -616,13 +621,14 @@ $("btnPegar").onclick = async () => {
 function registro() {
   const F = F0(), P = parametros();
   return {
-    herramienta: "perspectiva.html", fecha: new Date().toISOString(),
+    herramienta: "perspectiva.html", version: document.querySelector('meta[name="perspectiva-version"]').content, fecha: new Date().toISOString(),
     fuente: F ? { tipo: F.tipo, nombre: F.nombre, sha256: F.sha256, origen: F.origen, ancho: F.w, alto: F.h,
       derivado: F.derivado || null, integridad: (F.archivo && F.archivo.integridad) || null, ela: F.ela || null, mapa: F.mapa || null,
       hashesArchivo: (F.archivo && F.archivo.hashes) || (F.origen && (videos.find((v) => v.sha256 === F.origen.sha256Video) || {}).archivo?.hashes) || null } : null,
     geometria: F ? { modo: modo(), esquinas_marcadas: F.esquinas, aristas_marcadas: F.aristas, recorte_marcado: F.recorte, control_marcados: F.control, control_referencias: F.controlRef,
       control_residuo: F.controlRes, aspecto_estimado: ultimoAspecto, preset: $("preset").value, ordenar: $("autoOrden").checked } : null,
     esquinas_TL_TR_BR_BL: F ? esquinas(F).map((p) => p.map((v) => +v.toFixed(3))) : [], parametros: P,
+    procesamiento: limpia ? RP.describirAjustes(P, ultimasMedidas) : null, // legible; al reproducir mandan los parametros
     escalera: ultimosPasos, nucleo: (RP.NUCLEOS[P.interp] || {}).desc || P.interp,
     apilado: $("verPila").checked ? infoApilado() : null,
     retiradas: typeof retiradas !== "undefined" ? retiradas : [],

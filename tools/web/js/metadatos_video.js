@@ -36,7 +36,7 @@ RP.metadatosIso = (u8, filas) => {
       else if (nom === "mdhd" && pista) {
         const v = u8[d], o = d + 4; pista.ts = dv.getUint32(o + (v ? 16 : 8)); pista.dur = v ? u64(o + 20) : dv.getUint32(o + 12);
         const l = dv.getUint16(o + (v ? 28 : 16)); pista.idioma = String.fromCharCode(((l >> 10) & 31) + 96, ((l >> 5) & 31) + 96, (l & 31) + 96);
-      } else if (nom === "hdlr" && pista && ruta.endsWith("mdia")) { pista.tipo = latin1(u8, d + 8, d + 12); pista.nombre = utf8(u8, d + 24, fin).replace(/\0+$/, ""); }
+      } else if (nom === "hdlr" && pista && ruta.endsWith("mdia")) { pista.tipo = latin1(u8, d + 8, d + 12); pista.nombre = RP.sinNulos(utf8(u8, d + 24, fin)); }
       else if (nom === "stsd" && pista) { pista.codec = latin1(u8, d + 12, d + 16); if (pista.tipo === "vide") { pista.cw = dv.getUint16(d + 8 + 32); pista.ch = dv.getUint16(d + 8 + 34); } }
       else if (nom === "stts" && pista) {
         const n2 = dv.getUint32(d + 4); let mues = 0; const deltas = new Set();
@@ -56,7 +56,7 @@ RP.metadatosIso = (u8, filas) => {
         const z = u8.indexOf(0, d + 6), p = z + 2, lon = dv.getInt32(p) / 65536, lat = dv.getInt32(p + 4) / 65536, alt = dv.getInt32(p + 8) / 65536;
         filas.push(["MP4 udta", "loci (ubicacion 3GPP)", `${lat.toFixed(6)}, ${lon.toFixed(6)} · alt ${alt.toFixed(1)} m${z > d + 6 ? ` · "${utf8(u8, d + 6, z)}"` : ""}  (geo:${lat.toFixed(6)},${lon.toFixed(6)})`]);
       } else if (ruta.endsWith("udta") && /^(titl|auth|dscp|perf|gnre|cprt|albm|kywd)$/.test(nom)) { // 3GPP: FullBox + idioma + texto
-        filas.push(["MP4 udta", nom, corta(utf8(u8, d + 6, fin).replace(/\0+$/, ""))]);
+        filas.push(["MP4 udta", nom, corta(RP.sinNulos(utf8(u8, d + 6, fin)))]);
       } else if (ruta.endsWith("udta") && nom.charCodeAt(0) === 0xa9) { // ©xyz, ©day, ©too... (QuickTime: tamano + idioma + texto)
         const ln = dv.getUint16(d); filas.push(["MP4 udta", nom, corta(ln && ln <= fin - d - 4 ? utf8(u8, d + 4, d + 4 + ln) : latin1(u8, d, fin).replace(/[^\x20-\x7e]/g, ""))]);
       }
@@ -110,7 +110,7 @@ RP.metadatosEbml = (u8, filas) => {
       if (def) {
         const [nom, t] = def;
         const uint = () => { let v = 0; for (let k = d; k < fin; k++) v = v * 256 + u8[k]; return v; };
-        const val = t === "u" ? uint() : t === "s" ? latin1(u8, d, fin).replace(/\0+$/, "") : t === "8" ? utf8(u8, d, fin).replace(/\0+$/, "")
+        const val = t === "u" ? uint() : t === "s" ? RP.sinNulos(latin1(u8, d, fin)) : t === "8" ? RP.sinNulos(utf8(u8, d, fin))
           : t === "f" ? (fin - d === 4 ? dv.getFloat32(d) : dv.getFloat64(d)) : t === "d" ? new Date(EPOCA_2001 + Number(dv.getBigInt64(d) / 1000000n)).toISOString() : null;
         if (nom === "TrackEntry") { pista = {}; pistas.push(pista); }
         if (nom === "SimpleTag") { tag = {}; }

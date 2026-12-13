@@ -10,7 +10,7 @@
   Author: Saul López
   Date:   2026-11-13
   Modified By: Saul López
-  Modified Date: 2026-11-19
+  Modified Date: 2026-11-27
 -->
 <html lang="es">
 <head>
@@ -18,7 +18,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="perspectiva-version" content="desarrollo">
 <title>Perspectiva</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 9 L28 4 L26 28 L6 24 Z' fill='none' stroke='%235aa9ff' stroke-width='3'/%3E%3C/svg%3E">
+<!-- icono incrustado (SVG en base64): marco en perspectiva, trazo #5aa9ff; no se descarga nada -->
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAzMiAzMic+PHBhdGggZD0nTTQgOSBMMjggNCBMMjYgMjggTDYgMjQgWicgZmlsbD0nbm9uZScgc3Ryb2tlPScjNWFhOWZmJyBzdHJva2Utd2lkdGg9JzMnLz48L3N2Zz4=">
 <style>
   /* ---- tokens: superficies planas, un acento, texto en dos niveles ---- */
   :root {
@@ -194,6 +195,8 @@
   #area .grid2 > *, #area label { min-width:0; }
   table.pts { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:12px; }
   table.pts td { padding:3px 4px; border-bottom:1px solid var(--linea); }
+  table.pts th { padding:3px 4px; text-align:left; font-weight:400; color:var(--tenue); }
+  table.pts thead:has(+ tbody:empty) { display:none; }
   table.pts input { width:5.5em; }
   .p1{color:#ff7a7a}.p2{color:#ffd45e}.p3{color:#6be6a0}.p4{color:#7aa7ff}
   .ayuda { color:var(--tenue); font-size:11.5px; margin:6px 0; }
@@ -217,6 +220,47 @@
   table.ranking td { padding:2px 4px; cursor:pointer; }
   .celdaChar { display:inline-block; min-width:1.2em; text-align:center; color:#fff; border-radius:3px; margin-right:1px; font:11px var(--mono); }
   ul.exportados { margin:6px 0 0; padding-left:16px; font-size:11px; color:var(--tenue); word-break:break-all; }
+  .segmentado { flex-wrap:wrap; max-width:100%; }
+  #fuenteWrap, #asa { touch-action:none; } /* arrastrar con el dedo mueve puntos o la vista, no la pagina */
+
+  /* ---- pantalla estrecha (movil, tableta vertical) o muy baja (movil apaisado): una sola columna que se desplaza
+     entera; el panel va debajo del area de trabajo y su posicion no aplica. body[class] iguala la especificidad
+     de las reglas dock-* y, por ir despues, las anula ---- */
+  @media (max-width:1000px) { header h1 small { display:none; } } /* la cabecera cabe en una linea sin el subtitulo */
+  @media (max-width:820px), (max-height:520px) {
+    html, body { height:auto; }
+    body { overflow:auto; min-height:100%; }
+    header { height:auto; min-height:var(--cab); flex-wrap:wrap; row-gap:6px; padding:6px 10px; }
+    header h1 small, .dock { display:none; }
+    #estado { order:10; flex:1 0 100%; margin-left:0; }
+    body[class] #app { display:flex; flex-direction:column; height:auto; }
+    #area { overflow:visible; padding:10px 10px 14px; }
+    body[class] #panel { overflow:visible; border-width:1px 0 0; }
+    body[class].panel-oculto #panel { display:none; }
+    body[class] #panel > .contenido { height:auto; overflow:visible; display:flex; flex-direction:column; gap:8px; padding:10px; }
+    body[class] #panel details.bloque { flex:none; width:auto; }
+    #asa { display:none; }
+    #fuenteWrap, #salidaWrap { height:52vh; min-height:240px; }
+    .trabajo:has(> #bloqueLienzo:not([open])) #salidaWrap { height:64vh; }
+    #carrusel { height:112px; }
+    .hoja { width:120px; translate:-60px 0; } .hoja img { width:120px; height:74px; }
+    #lupa { width:110px; height:110px; }
+    #ayuda { padding:0; } #ayuda .ventana { max-height:100%; height:100%; border-radius:0; }
+    #ayuda .cab { flex-wrap:wrap; }
+    #ayudaCuerpo { padding:4px 12px 14px; } #ayudaCuerpo table { display:block; overflow-x:auto; }
+  }
+  /* ---- pantalla tactil: objetivos de al menos ~36 px y texto de 16 px en los campos (iOS amplia la pagina si es menor) ---- */
+  @media (pointer:coarse) {
+    button, a.boton, .archivo, #panel label.boton-archivo { min-height:36px; }
+    a.boton { display:inline-flex; align-items:center; }
+    button.chico, a.boton.chico, .reset { min-height:32px; min-width:32px; }
+    .segmentado label { padding:7px 10px; }
+    details.bloque > summary { padding:12px; }
+    input[type=number], input[type=text], select, textarea { font-size:16px; min-height:34px; }
+    input[type=range] { height:28px; }
+    input[type=checkbox], input[type=radio] { width:20px; height:20px; }
+    .hoja .quitar { opacity:1; width:26px; height:26px; }
+  }
 </style>
 </head>
 <body class="dock-right">
@@ -270,7 +314,7 @@
             <span class="ayuda" id="infoControl"></span>
           </div>
           <p class="ayuda" id="ayudaGeo"></p>
-          <details><summary class="ayuda">coordenadas</summary><table class="pts"><tbody id="tablaPts"></tbody></table></details>
+          <details><summary class="ayuda">coordenadas</summary><table class="pts"><thead><tr><th>punto</th><th>x (px)</th><th>y (px)</th><th colspan="2">detalle</th></tr></thead><tbody id="tablaPts"></tbody></table></details>
         </div>
       </details>
       <details class="bloque" open>
@@ -284,7 +328,7 @@
           <div class="histo">
             <canvas id="histo"></canvas>
             <div class="fila"><span class="ayuda" id="histoInfo"></span><span style="flex:1"></span>
-              <select id="histoAmbito" title="Region: lo que se ve tras los ajustes. Completa: la imagen o fotograma original, sin ajustes">
+              <select id="histoAmbito" aria-label="Ambito del histograma" title="Region: lo que se ve tras los ajustes. Completa: la imagen o fotograma original, sin ajustes">
                 <option value="region">salida (lo que se ve)</option><option value="completa">imagen completa</option></select>
               <label title="Contorno discontinuo: la entrada al ajuste de color, antes de los filtros"><input type="checkbox" id="histoRef"> entrada</label>
               <label><input type="checkbox" id="histoLog"> log</label></div>
@@ -313,7 +357,7 @@
       <details class="bloque" id="bloqueVideo" hidden>
         <summary>Video <span class="sub" id="tVideo">fot. 0 · t = 0.000 s</span></summary>
         <div class="cuerpo">
-          <div class="fila"><select id="selVideo"></select></div>
+          <div class="fila"><select id="selVideo" aria-label="Video activo"></select></div>
           <video id="video" controls muted playsinline preload="auto"></video>
           <div class="fila">
             <button id="btnFotAnt">◀ 1 fot.</button><button id="btnFotSig">1 fot. ▶</button>
@@ -360,7 +404,7 @@
         <summary>Forma e interpolacion</summary>
         <div class="cuerpo">
           <div class="fila">
-            <select id="preset">
+            <select id="preset" aria-label="Formato de la pieza">
               <option value="30x15" title="AG 134-2014, fuente secundaria">Guatemala vehiculo 30 x 15 cm</option>
               <option value="21x12" title="AG 111-95, fuente secundaria">Guatemala moto 21 x 12 cm</option>
               <option value="30.5x15.2">EE.UU./America 30.5 x 15.2 cm</option>
@@ -455,7 +499,7 @@
       <details class="bloque" data-requiere="imagen">
         <summary>Plantilla de hipotesis <span class="sub" id="formato"></span></summary>
         <div class="cuerpo">
-          <div class="fila"><input type="text" id="plantilla" placeholder="p. ej. P123BCD" style="flex:1"></div>
+          <div class="fila"><input type="text" id="plantilla" aria-label="Texto de la plantilla" placeholder="p. ej. P123BCD" style="flex:1"></div>
           <div class="grid2">
             <label>fuente <select id="fuenteTxt"><option>DejaVu Sans Mono</option><option>Arial Black</option><option>Arial</option><option>monospace</option></select></label>
             <label class="boton-archivo" title="Cargar una fuente TTF/OTF/WOFF">Cargar fuente<input type="file" id="ttf" accept=".ttf,.otf,.woff,.woff2"></label>
@@ -488,10 +532,10 @@
             <label title="Marcar si el texto es mas claro que su fondo (p. ej. texto blanco sobre una franja oscura)"><input type="checkbox" id="textoClaro"> texto claro sobre fondo oscuro</label>
           </div>
           <div class="fila"><button id="btnAjustar">Ajustar al texto de la plantilla</button></div>
-          <textarea id="candidatos" rows="3" style="width:100%" placeholder="una candidata o patron por linea: P492GZC, P4?2GZC, P49[28]GZC"></textarea>
+          <textarea id="candidatos" aria-label="Candidatas o patrones, una por linea" rows="3" style="width:100%" placeholder="una candidata o patron por linea: P492GZC, P4?2GZC, P49[28]GZC"></textarea>
           <div class="fila"><button class="primario" id="btnComparar">Comparar candidatas</button></div>
           <p class="ayuda" id="infoComparar"></p>
-          <table class="pts ranking"><tbody id="tablaRanking"></tbody></table>
+          <table class="pts ranking"><thead><tr><th>n.º</th><th>candidata</th><th>NCC</th><th>dif.</th><th>por caracter</th></tr></thead><tbody id="tablaRanking"></tbody></table>
         </div>
       </details>
       <details class="bloque" id="bloqueApilado" data-requiere="imagen">
@@ -548,7 +592,7 @@
       <details class="bloque" open id="bloqueMeta">
         <summary>Metadatos <span class="sub" id="tMeta">imagen · video · archivo</span></summary>
         <div class="cuerpo">
-          <div class="fila"><select id="selArchivo" title="Archivo cuyos metadatos se muestran"></select>
+          <div class="fila"><select id="selArchivo" aria-label="Archivo" title="Archivo cuyos metadatos se muestran"></select>
             <button class="chico" id="btnQuitarArchivo" title="Quitar este archivo de la sesion (el fichero no se toca; queda anotado)">quitar</button>
             <button class="chico" id="btnCopiarHashes" title="Copia nombre, tamano y hashes del archivo al portapapeles (texto)">copiar hashes</button></div>
           <div class="fila" id="incrustables"></div>
