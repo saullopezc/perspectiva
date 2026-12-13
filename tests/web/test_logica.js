@@ -108,6 +108,34 @@ ok(ay === -2 && ax === 1, `alinear recupera el desplazamiento (${ay}, ${ax})`);
 const cad = RP.cadenaAjustes({ w: 4, h: 2, rgb: new Float32Array(24).fill(200) }, { gris: true, ruido: "no", movimiento: false, campoPlano: "no", clahe: false, autoNiveles: false, negro: 0, blanco: 255, gamma: 1, brillo: 0, contraste: 0, enfoque: 0, vista: "normal", binarizar: false, negativo: true });
 ok(cad.data[0] === 55, "cadena: negativo 200 -> 55");
 
+// descripcion del procesamiento (informe y registro): cada ajuste que cambia la salida aparece, y solo ese
+{
+  const w = 48, h = 32, N = w * h, base = { gananciaR: 1, gananciaG: 1, gananciaB: 1, temperatura: 0, saturacion: 1, tono: 0, modoGris: "color", mezclaR: 1, mezclaG: 0, mezclaB: 0, gris: false,
+    ruido: "no", ruidoRadio: 1, ruidoRango: 25, movimiento: false, movLong: 5, movAng: 0, movIters: 15, campoPlano: "no", campoSigma: 15, clahe: false, claheClip: 2.5, claheTx: 4, claheTy: 2,
+    autoNiveles: false, negro: 0, blanco: 255, gamma: 1, brillo: 0, contraste: 0, enfoque: 0, radioEnf: 2, vista: "normal", binarizar: false, umbral: 128, negativo: false };
+  const rgb = Float32Array.from({ length: N * 3 }, (_, i) => 60 + ((i * 7919) % 97) + ((i / 3) % w)); // sin azar: repetible
+  const correr = (c) => { const P = { ...base, ...c }, m = {}; return { P, sal: RP.cadenaAjustes({ w, h, rgb }, P, m).data, pasos: RP.describirAjustes(P, m) }; };
+  const iguales = (a, b) => a.every((v, i) => v === b[i]), neutra = correr({});
+  ok(neutra.pasos.length === 0, "descripcion: sin ajustes no hay pasos");
+  const uno = { color: { tono: 40 }, "escala de grises": { gris: true }, "reduccion de ruido": { ruido: "mediana" }, "deconvolucion de movimiento": { movimiento: true }, "campo plano": { campoPlano: "dividir" },
+    CLAHE: { clahe: true }, "auto-niveles": { autoNiveles: true }, niveles: { gamma: 1.4 }, "brillo y contraste": { contraste: 30 }, nitidez: { enfoque: 120 }, gradiente: { vista: "sobel" }, binarizado: { binarizar: true }, negativo: { negativo: true } };
+  ok(Object.keys(uno).length === RP.ORDEN.length, `descripcion: se prueban los ${RP.ORDEN.length} pasos de la cadena`);
+  const mal = Object.entries(uno).filter(([n, c]) => { const r = correr(c); return iguales(r.sal, neutra.sal) || r.pasos.length !== 1 || r.pasos[0].paso !== n || !r.pasos[0].algoritmo || !r.pasos[0].calculo; }).map(([n]) => n);
+  ok(!mal.length, `descripcion: cada ajuste que cambia la salida da su paso y ninguno mas${mal.length ? ": falla " + mal : ""}`);
+  const todo = correr(Object.assign({}, ...Object.values(uno)));
+  ok(todo.pasos.map((x) => x.paso).join() === Object.keys(uno).join(), "descripcion: con todo activado, los pasos salen en el orden de la cadena");
+  ok(!/undefined|NaN|null/.test(JSON.stringify([todo.pasos, ...["R", "bt601", "mezcla"].map((m) => correr({ gris: true, modoGris: m }).pasos), ...["gaussiano", "bilateral"].map((m) => correr({ ruido: m }).pasos)])), "descripcion: ningun valor sin definir");
+  // reproducir grises + CLAHE + auto-niveles solo con lo que dice la descripcion
+  const r = correr({ gris: true, clahe: true, autoNiveles: true }), [g, c, a] = r.pasos.map((x) => x.parametros);
+  const rehacer = (lo) => {
+    const L = new Float32Array(N).map((_, i) => g.pesoR * rgb[i * 3] + g.pesoG * rgb[i * 3 + 1] + g.pesoB * rgb[i * 3 + 2]);
+    return RP.aImageData([RP.clahe(L, w, h, c.teselasX, c.teselasY, c.limite).map((v) => ((v - lo) * 255) / Math.max(1, a.maximoMedido - lo))], w, h).data;
+  };
+  const dif = (x) => x.reduce((m, v, i) => Math.max(m, Math.abs(v - r.sal[i])), 0);
+  ok(r.pasos.length === 3 && dif(rehacer(a.minimoMedido)) <= 1, `grises + CLAHE + auto-niveles rehechos con la descripcion: diferencia maxima ${dif(rehacer(a.minimoMedido))} nivel (por el redondeo a 4 decimales)`);
+  ok(dif(rehacer(a.minimoMedido + 10)) > 1, "control: con otro minimo la salida no coincide");
+}
+
 // color
 const azul = new Float32Array([30, 60, 200, 250, 250, 250]); // pixel azul (caracter) y blanco (fondo)
 const base = { gananciaR: 1, gananciaG: 1, gananciaB: 1, temperatura: 0, saturacion: 1, tono: 0 };
