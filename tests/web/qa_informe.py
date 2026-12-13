@@ -82,6 +82,8 @@ def main(muestras):
         )
         pg.evaluate("() => { F0().esquinas = [[128, 92], [612, 92], [612, 330], [128, 330]]; procesarYa(); }")
         poner("[data-p=interp]", "bicubica")
+        for control in ("gris", "clahe", "autoNiveles"):  # con sus parametros en el valor por defecto
+            poner(f"[data-p={control}]", True)
         poner("#fuenteTxt", "Barlow")
         pg.fill("#plantilla", "P 492GZC")
         pg.fill("#candidatos", "P49?GZC")
@@ -143,13 +145,42 @@ def main(muestras):
             re.search(r"interp</td><td>vecino</td><td><b>bicubica</b>", t) is not None,
         )
         caso("contenido", f"ranking por sintesis con la primera candidata ({top})", f"<b>{top}</b>" in t)
+        proc = t.split("<h2>Procesamiento aplicado</h2>")[-1].split("</table>")[0]
+        rango = pg.evaluate("() => ultimasMedidas.rangoAutoNiveles.map(v => String(+v.toFixed(4)))")
+        caso(
+            "procesamiento",
+            "grises, CLAHE y auto-niveles con algoritmo, parametros por defecto y rango medido",
+            all(
+                x in proc
+                for x in (
+                    "BT.601",
+                    "0.299 R + 0.587 G + 0.114 B",
+                    "limite = 2.5",
+                    "teselasX = 4",
+                    "teselasY = 2",
+                    "percentilBajo = 1",
+                    "percentilAlto = 99",
+                    f"minimoMedido = {rango[0]}<",
+                    f"maximoMedido = {rango[1]}<",
+                )
+            ),
+            rango,
+        )
+        caso(
+            "procesamiento",
+            "control: solo esos tres pasos, en el orden de la cadena",
+            re.findall(r"<td>\d+</td><td><b>(.*?)</b>", proc)
+            == ["escala de grises", "CLAHE", "auto-niveles"],
+        )
+        caso("procesamiento", "el informe dice la version de la herramienta", "version desarrollo" in t)
         m = re.search(r'<pre id="registro">(.*?)</pre>', t, re.DOTALL)
         reg = json.loads(html.unescape(m.group(1))) if m else {}
         caso(
             "registro",
             "registro JSON incrustado recuperable y coherente",
             reg.get("fuente", {}).get("sha256") == h["sha256"]
-            and reg.get("comparacion", {}).get("top", [{}])[0].get("txt") == top,
+            and reg.get("comparacion", {}).get("top", [{}])[0].get("txt") == top
+            and len(reg.get("procesamiento") or []) == 3,
         )
         caso(
             "hash",

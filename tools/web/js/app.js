@@ -14,7 +14,7 @@ const videos = [];    // {nombre, sha256, url, analisis}
 let actual = -1, sel = -1, arrastrando = -1, paneando = null, rot90 = 0;
 const vista = { s: 1, ox: 0, oy: 0 };
 const pila = [];
-let ultimaPlana = null, limpia = null, ultimosPasos = null;
+let ultimaPlana = null, limpia = null, ultimosPasos = null, ultimasMedidas = null;
 const COLORES = ["#ff6b6b", "#ffd24d", "#5dff96", "#5aa9ff"];
 const cvF = $("fuente"), ctxF = cvF.getContext("2d"), cvS = $("salida"), ctxS = cvS.getContext("2d"), lupa = $("lupa").getContext("2d");
 const video = $("video");
@@ -494,7 +494,7 @@ function procesarYa() {
   let plana = rectificarPlano(F0(), P);
   ultimaPlana = plana;
   if ($("verPila").checked && pila.length) plana = apilado(plana);
-  limpia = RP.cadenaAjustes(plana, P);
+  ultimasMedidas = {}; limpia = RP.cadenaAjustes(plana, P, ultimasMedidas);
   const z = +$("zoomSalida").value, tmp = document.createElement("canvas");
   tmp.width = limpia.width; tmp.height = limpia.height; tmp.getContext("2d").putImageData(limpia, 0, 0);
   cvS.width = Math.max(1, Math.round(limpia.width * z)); cvS.height = Math.max(1, Math.round(limpia.height * z));
@@ -620,13 +620,14 @@ $("btnPegar").onclick = async () => {
 function registro() {
   const F = F0(), P = parametros();
   return {
-    herramienta: "perspectiva.html", fecha: new Date().toISOString(),
+    herramienta: "perspectiva.html", version: document.querySelector('meta[name="perspectiva-version"]').content, fecha: new Date().toISOString(),
     fuente: F ? { tipo: F.tipo, nombre: F.nombre, sha256: F.sha256, origen: F.origen, ancho: F.w, alto: F.h,
       derivado: F.derivado || null, integridad: (F.archivo && F.archivo.integridad) || null, ela: F.ela || null, mapa: F.mapa || null,
       hashesArchivo: (F.archivo && F.archivo.hashes) || (F.origen && (videos.find((v) => v.sha256 === F.origen.sha256Video) || {}).archivo?.hashes) || null } : null,
     geometria: F ? { modo: modo(), esquinas_marcadas: F.esquinas, aristas_marcadas: F.aristas, recorte_marcado: F.recorte, control_marcados: F.control, control_referencias: F.controlRef,
       control_residuo: F.controlRes, aspecto_estimado: ultimoAspecto, preset: $("preset").value, ordenar: $("autoOrden").checked } : null,
     esquinas_TL_TR_BR_BL: F ? esquinas(F).map((p) => p.map((v) => +v.toFixed(3))) : [], parametros: P,
+    procesamiento: limpia ? RP.describirAjustes(P, ultimasMedidas) : null, // legible; al reproducir mandan los parametros
     escalera: ultimosPasos, nucleo: (RP.NUCLEOS[P.interp] || {}).desc || P.interp,
     apilado: $("verPila").checked ? infoApilado() : null,
     retiradas: typeof retiradas !== "undefined" ? retiradas : [],

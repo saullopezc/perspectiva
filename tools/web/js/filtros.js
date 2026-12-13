@@ -207,9 +207,10 @@ RP.ajustarColor = (rgb, n, P) => {
   return o;
 };
 // Conversion a gris elegible: BT.601, un solo canal o mezclador con pesos (normalizados)
+RP.pesosGris = (P) => ({ bt601: [0.299, 0.587, 0.114], color: [0.299, 0.587, 0.114], R: [1, 0, 0], G: [0, 1, 0], B: [0, 0, 1] })[P.modoGris] ||
+  (() => { const s = Math.abs(P.mezclaR) + Math.abs(P.mezclaG) + Math.abs(P.mezclaB) || 1; return [P.mezclaR / s, P.mezclaG / s, P.mezclaB / s]; })();
 RP.aGris = (rgb, n, P) => {
-  const W = { bt601: [0.299, 0.587, 0.114], color: [0.299, 0.587, 0.114], R: [1, 0, 0], G: [0, 1, 0], B: [0, 0, 1] }[P.modoGris] ||
-    (() => { const s = Math.abs(P.mezclaR) + Math.abs(P.mezclaG) + Math.abs(P.mezclaB) || 1; return [P.mezclaR / s, P.mezclaG / s, P.mezclaB / s]; })();
+  const W = RP.pesosGris(P);
   const a = new Float32Array(n);
   for (let i = 0; i < n; i++) a[i] = W[0] * rgb[i * 3] + W[1] * rgb[i * 3 + 1] + W[2] * rgb[i * 3 + 2];
   return a;
@@ -217,10 +218,12 @@ RP.aGris = (rgb, n, P) => {
 
 // ---------- cadena completa (orden fijo, registrado) ----------
 RP.ORDEN = ["color", "aGris", "ruido", "movimiento", "campoPlano", "clahe", "autoNiveles", "niveles", "brilloContraste", "enfoque", "vista", "binarizar", "negativo"];
-RP.cadenaAjustes = (plana, P) => {
+const colorNeutro = (P) => P.gananciaR === undefined
+  || (P.gananciaR === 1 && P.gananciaG === 1 && P.gananciaB === 1 && !P.temperatura && P.saturacion === 1 && !P.tono);
+// medidas (opcional): recibe lo que la cadena calcula de la propia imagen, para describirAjustes
+RP.cadenaAjustes = (plana, P, medidas = {}) => {
   const { w, h } = plana, n = w * h;
-  const neutro = P.gananciaR === 1 && P.gananciaG === 1 && P.gananciaB === 1 && !P.temperatura && P.saturacion === 1 && !P.tono;
-  const rgb = P.gananciaR === undefined || neutro ? plana.rgb : RP.ajustarColor(plana.rgb, n, P);
+  const rgb = colorNeutro(P) ? plana.rgb : RP.ajustarColor(plana.rgb, n, P);
   const canales = P.gris ? [P.modoGris ? RP.aGris(rgb, n, P) : RP.luminancia(rgb, n)]
     : [0, 1, 2].map((c) => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = rgb[i * 3 + c]; return a; });
   const taps = P.movimiento ? RP.psfMovimiento(P.movLong, P.movAng) : null;
@@ -235,6 +238,7 @@ RP.cadenaAjustes = (plana, P) => {
     return a;
   });
   const rango = P.autoNiveles ? RP.rangoAutoNiveles(previos) : null;
+  Object.assign(medidas, { ancho: w, alto: h, rangoAutoNiveles: rango });
   const out = previos.map((a0) => {
     let a = a0;
     if (P.autoNiveles) a = RP.autoNiveles(a, rango);
@@ -247,4 +251,50 @@ RP.cadenaAjustes = (plana, P) => {
     return a;
   });
   return RP.aImageData(out, w, h);
+};
+
+// Que hizo la cadena, paso a paso y en su orden: algoritmo, parametros (tambien los que estan en su valor por defecto) y
+// calculo exacto. Lo usan el informe y el registro. Cada condicion es la misma que aplica cadenaAjustes: si cambia un paso
+// alli, cambia aqui (lo comprueba tests/web/test_logica.js).
+RP.describirAjustes = (P, medidas) => {
+  const { ancho: w, alto: h, rangoAutoNiveles: rango } = medidas, S = [], d = (v, n = 4) => +v.toFixed(n);
+  const paso = (nombre, algoritmo, parametros, calculo) => S.push({ paso: nombre, algoritmo, parametros, calculo });
+  const porCanal = P.gris ? "" : " Se aplica a R, G y B por separado.";
+  const gauss = (s) => `gaussiana separable de sigma ${d(s)} px (ventana de ${2 * Math.ceil(3 * s) + 1} px, bordes replicados)`;
+  if (!colorNeutro(P)) {
+    const t = (P.temperatura || 0) / 100;
+    paso("color", "ganancia por canal y temperatura; tono y saturacion en YIQ",
+      { gananciaR: P.gananciaR, gananciaG: P.gananciaG, gananciaB: P.gananciaB, temperatura: P.temperatura, saturacion: P.saturacion, tono: P.tono },
+      `R x ${d(P.gananciaR * (1 + 0.3 * t))}, G x ${d(P.gananciaG)}, B x ${d(P.gananciaB * (1 - 0.3 * t))}; despues (I, Q) girado ${P.tono || 0} grados y multiplicado por ${P.saturacion}, con Y sin cambios.`);
+  }
+  if (P.gris) {
+    const W = RP.pesosGris(P).map((v) => d(v, 6));
+    const de = { R: "un solo canal: R", G: "un solo canal: G", B: "un solo canal: B", mezcla: "mezclador de canales con pesos normalizados" }[P.modoGris] || "luminancia ITU-R BT.601";
+    paso("escala de grises", de, { origen: P.modoGris === "color" || !P.modoGris ? "bt601" : P.modoGris, pesoR: W[0], pesoG: W[1], pesoB: W[2] }, `L = ${W[0]} R + ${W[1]} G + ${W[2]} B, sobre los valores de la imagen rectificada tal cual (sin linealizar la gamma). Los pasos siguientes usan solo L.`);
+  }
+  if (P.ruido === "mediana") paso("reduccion de ruido", "mediana", { radio: P.ruidoRadio }, `Mediana de la ventana de ${2 * P.ruidoRadio + 1}x${2 * P.ruidoRadio + 1} px, bordes replicados.${porCanal}`);
+  else if (P.ruido === "gaussiano") paso("reduccion de ruido", "filtro gaussiano", { radio: P.ruidoRadio, sigma: P.ruidoRadio / 2 }, `Convolucion ${gauss(P.ruidoRadio / 2)}.${porCanal}`);
+  else if (P.ruido === "bilateral") paso("reduccion de ruido", "filtro bilateral", { sigmaEspacial: P.ruidoRadio, sigmaRango: P.ruidoRango },
+    `Media ponderada por exp(-d^2 / (2 x ${P.ruidoRadio}^2)) x exp(-dif^2 / (2 x ${P.ruidoRango}^2)) en la ventana de ${4 * P.ruidoRadio + 1}x${4 * P.ruidoRadio + 1} px, bordes replicados.${porCanal}`);
+  if (P.movimiento) paso("deconvolucion de movimiento", "Richardson-Lucy con PSF lineal", { longitud: P.movLong, angulo: P.movAng, iteraciones: P.movIters },
+    `PSF: segmento de ${P.movLong} px a ${P.movAng} grados, muestreado cada 0.25 px (${RP.psfMovimiento(P.movLong, P.movAng).length} coeficientes que suman 1). ${P.movIters} iteraciones desde la propia imagen, con valores minimos de 1.${porCanal}`);
+  if (P.campoPlano !== "no") paso("campo plano", P.campoPlano === "dividir" ? "division por el fondo" : "resta del fondo", { modo: P.campoPlano, sigma: P.campoSigma },
+    `Fondo F: ${gauss(P.campoSigma)}. ${P.campoPlano === "dividir" ? "v' = v / max(1, F) x media(F)" : "v' = v - F + media(F)"}.${porCanal}`);
+  if (P.clahe) paso("CLAHE", "ecualizacion adaptativa del histograma con limite de contraste", { limite: P.claheClip, teselasX: P.claheTx, teselasY: P.claheTy, niveles: 256 },
+    `${P.claheTx}x${P.claheTy} teselas de ${d(w / P.claheTx, 2)}x${d(h / P.claheTy, 2)} px. En cada una, el histograma de 256 niveles se recorta a ${P.claheClip} x (pixeles de la tesela / 256), unas ${d((P.claheClip * w * h) / (P.claheTx * P.claheTy) / 256, 2)} cuentas por nivel, y el exceso se reparte por igual entre los 256 niveles, una sola vez. `
+    + `La tabla es el acumulado x 255 / pixeles; cada pixel interpola linealmente las tablas de las 4 teselas mas cercanas.${porCanal}`);
+  if (P.autoNiveles) paso("auto-niveles", "estiramiento lineal entre percentiles", { percentilBajo: 1, percentilAlto: 99, minimoMedido: d(rango[0]), maximoMedido: d(rango[1]) },
+    `Percentiles 1 y 99 medidos en esta imagen tras los pasos anteriores${P.gris ? "" : ", con R, G y B juntos (mismo rango para los tres)"}: ${d(rango[0])} y ${d(rango[1])}. v' = (v - ${d(rango[0])}) x 255 / ${d(Math.max(1, rango[1] - rango[0]))}, recortado a 0-255.`);
+  if (P.negro !== 0 || P.blanco !== 255 || P.gamma !== 1) paso("niveles", "punto negro, punto blanco y gamma", { negro: P.negro, blanco: P.blanco, gamma: P.gamma },
+    `v' = 255 x recorte((v - ${P.negro}) / ${Math.max(1, P.blanco - P.negro)}, 0, 1) ^ (1 / ${P.gamma}).`);
+  if (P.brillo || P.contraste) {
+    const f = d((259 * (P.contraste + 255)) / (255 * (259 - P.contraste)), 6);
+    paso("brillo y contraste", "ajuste lineal alrededor de 128", { brillo: P.brillo, contraste: P.contraste }, `v' = ${f} x (v - 128) + 128 + ${P.brillo}.`);
+  }
+  if (P.enfoque > 0) paso("nitidez", "mascara de enfoque (unsharp mask)", { cantidad: P.enfoque, radio: P.radioEnf, sigma: P.radioEnf / 2 },
+    `v' = v + ${P.enfoque / 100} x (v - G), con G: ${gauss(P.radioEnf / 2)}.${porCanal}`);
+  if (P.vista === "sobel") paso("gradiente", "operador de Sobel 3x3", { vista: P.vista }, `Modulo del gradiente, escalado para que su maximo sea 255.${porCanal}`);
+  if (P.binarizar) paso("binarizado", "umbral fijo", { umbral: P.umbral }, `v' = 255 si v >= ${P.umbral}; si no, 0.${porCanal}`);
+  if (P.negativo) paso("negativo", "inversion", {}, "v' = 255 - v.");
+  return S;
 };

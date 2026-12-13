@@ -52,7 +52,7 @@ async function generarInforme() {
   delete r.retiradas;
   S.push(`<p class="aviso">Informe de ANALISIS (documento de trabajo): resume lo hecho con la herramienta para revisarlo o repetirlo. Los resultados son mediciones e indicios, con sus limites indicados.</p>`);
   S.push(tablaHtml(["campo", "valor"], [
-    ["generado", `${escHtml(ahora.toISOString())} (UTC) · ${escHtml(ahora.toString())}`], ["herramienta", "Perspectiva (perspectiva.html)"],
+    ["generado", `${escHtml(ahora.toISOString())} (UTC) · ${escHtml(ahora.toString())}`], ["herramienta", `Perspectiva (perspectiva.html) · version ${escHtml(r.version)}`],
     ["navegador", escHtml(navigator.userAgent)], ["zona horaria", escHtml(Intl.DateTimeFormat().resolvedOptions().timeZone)]]));
   // archivos
   const vigentes = archivos.filter((A) => !A.retirado);
@@ -76,7 +76,13 @@ async function generarInforme() {
       ["esquinas SI, SD, ID, II (px)", escHtml(E.map((p) => `(${p[0]}, ${p[1]})`).join(" · ") || "sin geometria")],
       ...(g.aspecto_estimado ? [["aspecto estimado", escHtml(`${g.aspecto_estimado.aspecto.toFixed(3)} (${g.aspecto_estimado.metodo}${g.aspecto_estimado.f ? `, f ${g.aspecto_estimado.f.toFixed(0)} px` : ""})`)]] : []),
       ...(g.modo === "control" && F.controlRes ? [["puntos de control", escHtml(`${F.control.length} puntos · residuo rms ${F.controlRes.rms.toFixed(2)} px · max ${F.controlRes.max.toFixed(2)} px`)]] : []),
-      ["interpolacion", escHtml(r.nucleo)], ...(r.apilado ? [["apilado", `<pre>${escHtml(JSON.stringify(r.apilado, null, 1))}</pre>`]] : [])]));
+      ...(limpia ? [["tamano de la salida", `${limpia.width} x ${limpia.height} px`]] : []),
+      ["interpolacion", escHtml(r.escalera ? `escalera: bicubica a ${r.escalera.nativo.join("x")} px y despues ${r.escalera.pasos.join(", ")}` : `${r.parametros.interp}: ${r.nucleo}`)], ...(r.apilado ? [["apilado", `<pre>${escHtml(JSON.stringify(r.apilado, null, 1))}</pre>`]] : [])]));
+    if (r.procesamiento) S.push("<h2>Procesamiento aplicado</h2>" + (r.procesamiento.length
+      ? `<p>Pasos aplicados a la imagen rectificada, en este orden. Se calcula con decimales y solo al final se redondea a enteros de 0 a 255.</p>`
+        + tablaHtml(["#", "paso", "algoritmo", "parametros", "calculo"], r.procesamiento.map((x, i) => [i + 1, `<b>${escHtml(x.paso)}</b>`, escHtml(x.algoritmo),
+          Object.entries(x.parametros).map(([k, v]) => `${escHtml(k)} = ${escHtml(v)}`).join("<br>"), escHtml(x.calculo)]))
+      : "<p>Ninguno: la salida es la imagen rectificada, sin ajustes de color, ruido, luminancia ni nitidez.</p>"));
     const cambios = parametrosCambiados();
     S.push("<h3>Parametros distintos de los valores por defecto</h3>" + (cambios.length ? tablaHtml(["parametro", "por defecto", "usado"], cambios) : "<p>Ninguno: todo en sus valores por defecto.</p>"));
     S.push('<div class="imgs">' + imgHtml(originalConGeometria(F), "original con la geometria marcada")
