@@ -361,6 +361,20 @@ def main(insumos):
             "fot. 1" in txt("#tVideo") or "fot. 2" in txt("#tVideo"),
             txt("#tVideo"),
         )
+        # dos videos cargados: el selector cambia de video y aplica los fps de cada contenedor
+        vids = {}
+        for i, nombre in ((0, "clip_meta.mp4"), (1, "clip_meta.webm")):
+            pg.select_option("#selVideo", index=i)
+            pg.wait_for_function(
+                f"() => video.src === videos[{i}].url && video.readyState >= 1", timeout=5000
+            )
+            vids[nombre] = float(pg.input_value("#fps"))
+        caso(
+            "video",
+            "selector de video: cada uno con los fps de su contenedor",
+            all(abs(v - ref[n]["fps"]) < 1e-3 for n, v in vids.items()) and len(set(vids.values())) == 2,
+            vids,
+        )
         pg.screenshot(path=str(SALIDA / "01_metadatos.png"), full_page=True)
 
         # pagina nueva: video solo -> herramientas inactivas hasta capturar (control del caso anterior)

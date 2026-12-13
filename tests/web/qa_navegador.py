@@ -14,6 +14,7 @@
 # -----------------------------------------------------------------------------
 import json
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -135,8 +136,13 @@ def main(img1, img2, video):
         caso("inicio", "sin gris ni auto-niveles al inicio", not ini["gris"] and not ini["auto"], ini)
 
         # ---------------- carga y carrusel
-        pg.set_input_files("#archivo", [img1, img2])
-        pg.wait_for_timeout(800)
+        # como una persona: clic en «Abrir archivos», que abre el selector de ficheros (y admite varios)
+        with pg.expect_file_chooser() as fc:
+            pg.click("label.archivo")
+        multiple = fc.value.is_multiple()
+        fc.value.set_files([img1, img2])
+        pg.wait_for_function("() => fuentes.length === 2", timeout=15000)
+        caso("carga", "«Abrir archivos» abre el selector y admite varios ficheros", multiple)
         caso("carga", "dos imagenes", "2/2" in texto("#estado"), texto("#estado"))
         caso(
             "carga",
@@ -596,6 +602,47 @@ def main(img1, img2, video):
             cab, ext = dest.read_bytes()[:12], dest.suffix.lstrip(".")
             ok = cab.startswith(FIRMAS.get(ext, b"?")) and (ext != "avif" or b"ftyp" in cab)
             caso("exportar", f"formato {f} -> .{ext}", ok, cab[:8])
+        # calidad de JPEG: las tablas de cuantizacion del fichero son las de libjpeg a esa calidad (las lee Pillow)
+        from PIL import Image
+
+        zz = [
+            int(v)
+            for v in (
+                "0 1 8 16 9 2 3 10 17 24 32 25 18 11 4 5 12 19 26 33 40 48 41 34 27 20 13 6 7 14 21 28 35 "
+                "42 49 56 57 50 43 36 29 22 15 23 30 37 44 51 58 59 52 45 38 31 39 46 53 60 61 54 47 55 62 63"
+            ).split()
+        ]
+        lum = [
+            int(v)
+            for v in (
+                "16 11 10 16 24 40 51 61 12 12 14 19 26 58 60 55 14 13 16 24 40 57 69 56 14 17 22 29 51 87 80 62 18 "
+                "22 37 56 68 109 103 77 24 35 55 64 81 104 113 92 49 64 78 87 103 121 120 101 72 92 95 98 112 100 103 99"
+            ).split()
+        ]
+
+        def ijg(q):  # tabla de luminancia de libjpeg a la calidad q, en orden natural y en zigzag
+            f = 5000 / q if q < 50 else 200 - 2 * q
+            t = [min(255, max(1, (v * f + 50) // 100)) for v in lum]
+            return [t, [t[i] for i in zz]]
+
+        pg.select_option("#formatoExp", "jpeg")
+        calidades = {}
+        for cal in ("0.5", "0.95"):
+            poner("#calidadExp", cal)
+            with pg.expect_download() as d:
+                pg.click("#btnExportar")
+            dest = SALIDA / f"calidad_{cal}_{d.value.suggested_filename}"
+            d.value.save_as(dest)
+            calidades[cal] = list(Image.open(dest).quantization[0])
+        caso(
+            "exportar",
+            "calidad JPEG 0.5 y 0.95: tablas de libjpeg a calidad 50 y 95 (control: distintas entre si)",
+            calidades["0.5"] in ijg(50)
+            and calidades["0.95"] in ijg(95)
+            and calidades["0.5"] != calidades["0.95"],
+            {k: v[:6] for k, v in calidades.items()},
+        )
+        poner("#calidadExp", "0.95")
         pg.select_option("#formatoExp", "bmp")
         for c in ["fuente", "salidaPlantilla", "pila"]:
             if c == "pila":
@@ -680,7 +727,9 @@ def main(img1, img2, video):
         restaurar()
         poner("[data-p=giroFino]", "7")
         esperar()
-        pg.set_input_files("#cargarJson", str(js))
+        with pg.expect_file_chooser() as fc:  # clic en «Reproducir JSON», como una persona
+            pg.click("label:has(#cargarJson)")
+        fc.value.set_files(str(js))
         pg.wait_for_timeout(600)
         caso("registro", "reproducir desde JSON = misma salida", esperar() == href, f"{huella()} vs {href}")
         restaurar()
@@ -815,6 +864,15 @@ def main(img1, img2, video):
             "29." in texto("#fpsMedido") or "30." in texto("#fpsMedido"),
             texto("#fpsMedido"),
         )
+        medidos = re.search(r"([\d.]+) fps medidos", texto("#fpsMedido"))
+        pg.click("#btnUsarFps")
+        caso(
+            "video",
+            "usar: los fps medidos pasan a la captura",
+            medidos and float(pg.input_value("#fps")) == round(float(medidos[1]), 2),
+            f"{texto('#fpsMedido')} -> {pg.input_value('#fps')}",
+        )
+        poner("#fps", "30")  # las pruebas siguientes cuentan fotogramas a 30 fps
         pg.click("#btnDesdeAqui")
         caso(
             "video",
@@ -911,6 +969,64 @@ def main(img1, img2, video):
             lento == {"rotulos": [10, 11, 12], "pixeles": True, "distintos": 3},
             lento,
         )
+
+        # seguir puntos en una copia desplazada (+4, -3) y con ruido: el parche es un radio en px (un punto a 15 px del
+        # borde se sigue con radio 14 y no con 16) y la NCC minima decide si el fotograma se da por encontrado
+        pg3 = ctx.new_page()
+        pg3.goto(HTML.as_uri())
+        pg3.set_input_files("#archivo", img1)
+        pg3.wait_for_function("() => F0()", timeout=15000)
+        b64 = pg3.evaluate(
+            """() => { const F = F0(), c = document.createElement('canvas'); c.width = F.w; c.height = F.h;
+            const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, F.w, F.h); x.drawImage(F.img, 4, -3);
+            const d = x.getImageData(0, 0, F.w, F.h); let s = 12345;
+            for (let i = 0; i < d.data.length; i += 4) { s = (s * 1103515245 + 12345) % 2147483648; const r = (s / 2147483648 - 0.5) * 40; for (let k = 0; k < 3; k++) d.data[i + k] += r; }
+            x.putImageData(d, 0, 0); return c.toDataURL('image/png').split(',')[1]; }"""
+        )
+        ruidosa = SALIDA / "desplazada_ruido.png"
+        ruidosa.write_bytes(__import__("base64").b64decode(b64))
+        pg3.set_input_files("#archivo", str(ruidosa))
+        pg3.wait_for_function("() => fuentes.length === 2", timeout=15000)
+        # el punto del borde, donde mas textura haya a 15 px del margen izquierdo; los otros tres, en las esquinas del rotulo
+        pg3.evaluate(
+            """() => { const F = F0(), L = lumDe(F), v = (y) => { let s = 0, s2 = 0; for (let j = -14; j <= 14; j++) for (let i = 1; i <= 29; i++) { const p = L[(y + j) * F.w + i]; s += p; s2 += p * p; } return s2 / 841 - (s / 841) ** 2; };
+            let y = 20; for (let k = 20; k < F.h - 20; k++) if (v(k) > v(y)) y = k;
+            F.esquinas = [[15, y], [290, 130], [288, 210], [138, 205]]; seleccionar(0); }"""
+        )
+
+        # busqueda ya al maximo: si no llega al umbral, la herramienta reintenta con la busqueda maxima y cambiaria la NCC
+        def seguir(rparche, ncc_min):
+            pg3.evaluate(
+                """([p, n]) => { for (const [k, v] of [['rParche', p], ['nccMin', n], ['rBusqueda', 60]]) { const e = document.getElementById(k); e.value = v; e.dispatchEvent(new Event('input')); }
+                fuentes[1].esquinas = []; fuentes[1].seguimiento = null; seleccionar(0); document.getElementById('btnSeguir').click(); }""",
+                [rparche, ncc_min],
+            )
+            pg3.wait_for_function("() => fuentes[1].seguimiento", timeout=15000)
+            return pg3.evaluate("() => ({ ...fuentes[1].seguimiento, puntos: fuentes[1].esquinas.length })")
+
+        s14 = seguir(14, 0)
+        s16 = seguir(16, 0)
+        caso(
+            "apilado",
+            "parche: con radio 14 se sigue el punto a 15 px del borde, con 16 no (y queda anotado)",
+            s14["ok"] and s14["puntos"] == 4 and s14["parche"] == 14 and not s16["ok"] and s16["puntos"] == 0,
+            {"14": s14, "16": s16},
+        )
+        peor = min(s14["ncc"])
+        arriba, abajo = min(1, (int(peor * 20) + 1) / 20), int(peor * 20) / 20
+        sa, sb = seguir(14, arriba), seguir(14, abajo)
+        caso(
+            "apilado",
+            f"NCC minima: con {arriba} no se da por encontrado (NCC {peor:.3f}) y con {abajo} si",
+            peor < 1
+            and not sa["ok"]
+            and sa["puntos"] == 0
+            and sb["ok"]
+            and sb["puntos"] == 4
+            and sb["nccMin"] == abajo,
+            {"arriba": sa, "abajo": sb},
+        )
+        pg3.close()
 
         caso("errores", "sin errores de JavaScript", not errores, errores[:5])
         nav.close()
