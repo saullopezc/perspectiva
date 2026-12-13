@@ -626,15 +626,27 @@ def main(img1, img2, video):
             t = [min(255, max(1, (v * f + 50) // 100)) for v in lum]
             return [t, [t[i] for i in zz]]
 
-        pg.select_option("#formatoExp", "jpeg")
+        # en su propia pestana: Chrome sin pantalla deja de aceptar descargas a partir de cierto numero en una misma
+        # pestana, y estas dos de mas hacian que la de la pila (mas abajo) no llegara en GitHub
+        pq = ctx.new_page()
+        pq.goto(HTML.as_uri())
+        pq.set_input_files("#archivo", img1)
+        pq.wait_for_function("() => F0()", timeout=15000)
+        pq.click("label:has(input[name=modoGeo][value=completa])")
+        pq.wait_for_function("() => limpia", timeout=10000)
+        pq.select_option("#formatoExp", "jpeg")
         calidades = {}
         for cal in ("0.5", "0.95"):
-            poner("#calidadExp", cal)
-            with pg.expect_download() as d:
-                pg.click("#btnExportar")
+            pq.evaluate(
+                "(v) => { const e = document.getElementById('calidadExp'); e.value = v; e.dispatchEvent(new Event('input')); }",
+                cal,
+            )
+            with pq.expect_download() as d:
+                pq.click("#btnExportar")
             dest = SALIDA / f"calidad_{cal}_{d.value.suggested_filename}"
             d.value.save_as(dest)
             calidades[cal] = list(Image.open(dest).quantization[0])
+        pq.close()
         caso(
             "exportar",
             "calidad JPEG 0.5 y 0.95: tablas de libjpeg a calidad 50 y 95 (control: distintas entre si)",
@@ -643,7 +655,6 @@ def main(img1, img2, video):
             and calidades["0.5"] != calidades["0.95"],
             {k: v[:6] for k, v in calidades.items()},
         )
-        poner("#calidadExp", "0.95")
         pg.select_option("#formatoExp", "bmp")
         for c in ["fuente", "salidaPlantilla", "pila"]:
             if c == "pila":
@@ -652,22 +663,13 @@ def main(img1, img2, video):
                     "() => pila.length > 0", timeout=10000
                 )  # sin pila no hay nada que exportar
             pg.select_option("#contenidoExp", c)
-            # cuanto tarda desde el clic hasta pedir la descarga (diagnostico: en GitHub la de la pila no llegaba)
-            pg.evaluate(
-                "() => { window.__t0 = performance.now(); window.__tDesc = null; const o = descargar; descargar = (n, b) => { window.__tDesc = performance.now() - window.__t0; return o(n, b); }; }"
-            )
             try:
                 with pg.expect_download(timeout=20000) as d:
                     pg.click("#btnExportar")
             except Exception:  # sin descarga: se dice que paso en la pagina en vez de solo agotar la espera
-                n_exp = pg.evaluate("() => exportaciones.length")
-                tarde = pg.evaluate(
-                    f"() => new Promise((ok) => {{ const t = setInterval(() => {{ if (exportaciones.length > {n_exp}) {{ clearInterval(t); ok(true); }} }}, 250); setTimeout(() => {{ clearInterval(t); ok(false); }}, 60000); }})"
-                )
                 estado = pg.evaluate(
-                    "() => ({ pila: pila.length, plana: !!ultimaPlana, ocupado: document.getElementById('ocupado').textContent, exportadas: exportaciones.length, msHastaDescargar: window.__tDesc, msDesdeClic: performance.now() - window.__t0, activacion: navigator.userActivation && navigator.userActivation.isActive })"
+                    "() => ({ pila: pila.length, plana: !!ultimaPlana, ocupado: document.getElementById('ocupado').textContent, exportadas: exportaciones.length })"
                 )
-                estado["llega_tarde_al_registro"] = tarde
                 caso(
                     "exportar",
                     f"contenido {c}: llega la descarga",
