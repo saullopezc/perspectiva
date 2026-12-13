@@ -652,13 +652,22 @@ def main(img1, img2, video):
                     "() => pila.length > 0", timeout=10000
                 )  # sin pila no hay nada que exportar
             pg.select_option("#contenidoExp", c)
+            # cuanto tarda desde el clic hasta pedir la descarga (diagnostico: en GitHub la de la pila no llegaba)
+            pg.evaluate(
+                "() => { window.__t0 = performance.now(); window.__tDesc = null; const o = descargar; descargar = (n, b) => { window.__tDesc = performance.now() - window.__t0; return o(n, b); }; }"
+            )
             try:
                 with pg.expect_download(timeout=20000) as d:
                     pg.click("#btnExportar")
             except Exception:  # sin descarga: se dice que paso en la pagina en vez de solo agotar la espera
-                estado = pg.evaluate(
-                    "() => ({ pila: pila.length, plana: !!ultimaPlana, ocupado: document.getElementById('ocupado').textContent, exportadas: exportaciones.length })"
+                n_exp = pg.evaluate("() => exportaciones.length")
+                tarde = pg.evaluate(
+                    f"() => new Promise((ok) => {{ const t = setInterval(() => {{ if (exportaciones.length > {n_exp}) {{ clearInterval(t); ok(true); }} }}, 250); setTimeout(() => {{ clearInterval(t); ok(false); }}, 60000); }})"
                 )
+                estado = pg.evaluate(
+                    "() => ({ pila: pila.length, plana: !!ultimaPlana, ocupado: document.getElementById('ocupado').textContent, exportadas: exportaciones.length, msHastaDescargar: window.__tDesc, msDesdeClic: performance.now() - window.__t0, activacion: navigator.userActivation && navigator.userActivation.isActive })"
+                )
+                estado["llega_tarde_al_registro"] = tarde
                 caso(
                     "exportar",
                     f"contenido {c}: llega la descarga",
