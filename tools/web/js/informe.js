@@ -80,8 +80,8 @@ async function generarInforme() {
       ["interpolacion", escHtml(r.escalera ? `escalera: bicubica a ${r.escalera.nativo.join("x")} px y despues ${r.escalera.pasos.join(", ")}` : `${r.parametros.interp}: ${r.nucleo}`)], ...(r.apilado ? [["apilado", `<pre>${escHtml(JSON.stringify(r.apilado, null, 1))}</pre>`]] : [])]));
     if (r.procesamiento) S.push("<h2>Procesamiento aplicado</h2>" + (r.procesamiento.length
       ? `<p>Pasos aplicados a la imagen rectificada, en este orden. Se calcula con decimales y solo al final se redondea a enteros de 0 a 255.</p>`
-        + tablaHtml(["#", "paso", "algoritmo", "parametros", "calculo"], r.procesamiento.map((x, i) => [i + 1, `<b>${escHtml(x.paso)}</b>`, escHtml(x.algoritmo),
-          Object.entries(x.parametros).map(([k, v]) => `${escHtml(k)} = ${escHtml(v)}`).join("<br>"), escHtml(x.calculo)]))
+        + '<div class="proc">' + tablaHtml(["#", "paso", "algoritmo", "parametros", "calculo"], r.procesamiento.map((x, i) => [i + 1, `<b>${escHtml(x.paso)}</b>`, escHtml(x.algoritmo),
+          Object.entries(x.parametros).map(([k, v]) => `${escHtml(k)} = ${escHtml(v)}`).join("<br>"), escHtml(x.calculo)])) + "</div>"
       : "<p>Ninguno: la salida es la imagen rectificada, sin ajustes de color, ruido, luminancia ni nitidez.</p>"));
     const cambios = parametrosCambiados();
     S.push("<h3>Parametros distintos de los valores por defecto</h3>" + (cambios.length ? tablaHtml(["parametro", "por defecto", "usado"], cambios) : "<p>Ninguno: todo en sus valores por defecto.</p>"));
@@ -125,7 +125,7 @@ async function generarInforme() {
 <style>body{font:14px/1.5 system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#1d2433;background:#fff}
 h1{font-size:22px}h2{font-size:17px;margin-top:28px;border-bottom:1px solid #d6dbe4;padding-bottom:4px}h3{font-size:14px}
 table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #d6dbe4;padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-th{background:#f1f4f8}code,pre{font:12px/1.4 ui-monospace,monospace}pre{background:#f6f8fa;padding:8px;overflow:auto;white-space:pre-wrap}
+th{background:#f1f4f8}.proc th,.proc td{overflow-wrap:normal}.proc td:nth-child(2),.proc td:nth-child(4){white-space:nowrap}code,pre{font:12px/1.4 ui-monospace,monospace}pre{background:#f6f8fa;padding:8px;overflow:auto;white-space:pre-wrap}
 .aviso{background:#fff4d6;border:1px solid #e6c46a;padding:8px 10px;border-radius:6px}.imgs img,figure img{max-width:100%;border:1px solid #d6dbe4;image-rendering:pixelated}
 figure{margin:12px 0}figcaption{font-size:12px;color:#5a6577}.pie{color:#5a6577;font-size:12px;margin-top:24px}</style></head>
 <body><h1>Informe de analisis — ${escHtml(F ? F.nombre : "sin imagen")}</h1>${S.join("\n")}</body></html>`;

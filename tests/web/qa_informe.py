@@ -203,6 +203,20 @@ def main(muestras):
             not err2 and imgs and all(imgs),
             f"{len(imgs)} imagenes · {err2[:2]}",
         )
+        partidos = pg2.evaluate(
+            """() => { const malos = [];
+            for (const td of document.querySelectorAll(".proc td:nth-child(2), .proc td:nth-child(4)")) {
+              const w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+              while (w.nextNode()) { const r = document.createRange(); r.selectNodeContents(w.currentNode); if (r.getClientRects().length !== 1) malos.push(w.currentNode.data); }
+            }
+            return { celdas: document.querySelectorAll(".proc td").length, malos, ancho: document.documentElement.scrollWidth <= innerWidth }; }"""
+        )
+        caso(
+            "procesamiento",
+            "la tabla no parte pasos ni valores en dos lineas y cabe en la pagina",
+            partidos == {"celdas": 15, "malos": [], "ancho": True},
+            partidos,
+        )
         pg2.screenshot(path=str(SALIDA / "informe.png"), full_page=True)
         # ---------------- vista y navegador: en el informe, en el registro y como exportacion de lo que se ve
         dv = pg.evaluate(
