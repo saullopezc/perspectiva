@@ -19,6 +19,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from playwright.sync_api import TimeoutError as EsperaAgotada
 from playwright.sync_api import sync_playwright
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -666,7 +667,9 @@ def main(img1, img2, video):
             try:
                 with pg.expect_download(timeout=20000) as d:
                     pg.click("#btnExportar")
-            except Exception:  # sin descarga: se dice que paso en la pagina en vez de solo agotar la espera
+            except (
+                EsperaAgotada
+            ):  # sin descarga: se dice que paso en la pagina en vez de solo agotar la espera
                 estado = pg.evaluate(
                     "() => ({ pila: pila.length, plana: !!ultimaPlana, ocupado: document.getElementById('ocupado').textContent, exportadas: exportaciones.length })"
                 )
