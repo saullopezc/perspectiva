@@ -73,7 +73,7 @@ RP.leerTiff = (u8, t0, filas, grupo = "EXIF", incrustables = []) => {
   const valor = (tipo, n, off) => {
     const tam = TAM_TIPO[tipo] || 1, abs = t0 + off;
     if (off + tam * n > lim) return "(fuera del fichero)";
-    if (tipo === 2) return latin1(u8, abs, abs + n).replace(/\0+$/, "");
+    if (tipo === 2) return RP.sinNulos(latin1(u8, abs, abs + n));
     if (tipo === 7 || tipo === 1) return n <= 16 ? [...u8.subarray(abs, abs + n)] : u8.subarray(abs, abs + n);
     const out = [];
     for (let k = 0; k < Math.min(n, 64); k++) {
@@ -86,12 +86,12 @@ RP.leerTiff = (u8, t0, filas, grupo = "EXIF", incrustables = []) => {
   const racional = (r) => (Array.isArray(r) && r.length === 2 && typeof r[0] === "number" ? (r[1] ? r[0] / r[1] : 0) : r);
   const fmt = (nombre, v) => {
     if (v instanceof Uint8Array) {
-      if (/^XP/.test(nombre)) return new TextDecoder("utf-16le").decode(v).replace(/\0+$/, "");
-      if (nombre === "UserComment") return latin1(v, 0, 8).replace(/\0/g, "").trim() === "UNICODE" ? new TextDecoder(le ? "utf-16le" : "utf-16be").decode(v.subarray(8)).replace(/\0+$/, "") : latin1(v, 8).replace(/\0+$/, "");
+      if (/^XP/.test(nombre)) return RP.sinNulos(new TextDecoder("utf-16le").decode(v));
+      if (nombre === "UserComment") return latin1(v, 0, 8).replace(/\0/g, "").trim() === "UNICODE" ? RP.sinNulos(new TextDecoder(le ? "utf-16le" : "utf-16be").decode(v.subarray(8))) : RP.sinNulos(latin1(v, 8));
       if (nombre === "MakerNote") return `(${v.length} B de datos del fabricante)`;
-      const txt = latin1(v); return /^[\x20-\x7e\0]+$/.test(txt) ? txt.replace(/\0+$/, "") : `(${v.length} B) ${[...v.subarray(0, 24)].map((b) => b.toString(16).padStart(2, "0")).join(" ")}`;
+      const txt = latin1(v); return /^[\x20-\x7e\0]+$/.test(txt) ? RP.sinNulos(txt) : `(${v.length} B) ${[...v.subarray(0, 24)].map((b) => b.toString(16).padStart(2, "0")).join(" ")}`;
     }
-    if (Array.isArray(v) && /^XP/.test(nombre)) return new TextDecoder("utf-16le").decode(Uint8Array.from(v)).replace(/\0+$/, "");
+    if (Array.isArray(v) && /^XP/.test(nombre)) return RP.sinNulos(new TextDecoder("utf-16le").decode(Uint8Array.from(v)));
     if (nombre === "ExifVersion" && Array.isArray(v)) return String.fromCharCode(...v);
     if (Array.isArray(v) && v.length === 2 && typeof v[0] === "number" && typeof v[1] === "number" && /Time|Number|Value|Length|Resolution|Altitude|Speed|Direction/.test(nombre) && !/Offset/.test(nombre))
       return `${+racional(v).toFixed(6)} (${v[0]}/${v[1]})`;
@@ -237,7 +237,7 @@ const riff = (u8, filas, inc) => {
     for (let i = a; i + 8 <= b && prof < 4;) {
       const id = latin1(u8, i, i + 4), len = dv.getUint32(i + 4, true), d = i + 8, fin = Math.min(b, d + len);
       if (id === "LIST") recorrer(d + 4, fin, prof + 1);
-      else if (INFO[id]) filas.push(["RIFF INFO", INFO[id], corta(latin1(u8, d, fin).replace(/\0+$/, ""))]);
+      else if (INFO[id]) filas.push(["RIFF INFO", INFO[id], corta(RP.sinNulos(latin1(u8, d, fin)))]);
       else if (id === "VP8X") filas.push(["WEBP", "VP8X", `lienzo ${1 + (u8[d + 4] | (u8[d + 5] << 8) | (u8[d + 6] << 16))}x${1 + (u8[d + 7] | (u8[d + 8] << 8) | (u8[d + 9] << 16))} · indicadores ${["ICC", "alfa", "EXIF", "XMP", "animacion"].filter((_, k) => u8[d] & [0x20, 0x10, 0x08, 0x04, 0x02][k]).join(",") || "ninguno"}`]);
       else if (id === "VP8 ") filas.push(["WEBP", "VP8 (con perdida)", `${dv.getUint16(d + 6, true) & 0x3fff}x${dv.getUint16(d + 8, true) & 0x3fff}`]);
       else if (id === "VP8L") { const v = dv.getUint32(d + 1, true); filas.push(["WEBP", "VP8L (sin perdida)", `${(v & 0x3fff) + 1}x${((v >> 14) & 0x3fff) + 1}`]); }
@@ -259,23 +259,32 @@ const cadenaPdf = (s) => {
   const t = s.slice(1, -1).replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_, c) => ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" })[c] ?? (/\d/.test(c) ? String.fromCharCode(parseInt(c, 8)) : c));
   return t.charCodeAt(0) === 0xfe && t.charCodeAt(1) === 0xff ? new TextDecoder("utf-16be").decode(Uint8Array.from(t.slice(2), (c) => c.charCodeAt(0))) : t;
 };
+// posicion tras el ")" que cierra la cadena abierta en i, o -1 si no se cierra
+const finCadenaPdf = (s, i) => {
+  for (let k = i + 1; k < s.length; k++) if (s[k] === "\\") k++; else if (s[k] === ")") return k + 1;
+  return -1;
+};
 const pdf = (u8, filas) => {
   const s = latin1(u8);
   filas.push(["PDF", "version", s.slice(5, 8)]);
   let hay = false;
   for (const k of ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"]) {
-    const re = new RegExp(`/${k}\\s*(\\((?:\\\\.|[^\\\\)])*\\)|<[0-9A-Fa-f\\s]*>)`, "g");
-    const vals = new Set([...s.matchAll(re)].map((m) => cadenaPdf(m[1])));
+    const re = new RegExp(`/${k}\\s*(\\(|<[0-9A-Fa-f\\s]*>)`, "g"), vals = new Set();
+    let hayCierre = true; // si una cadena no se cierra, las siguientes tampoco: no se vuelve a recorrer el fichero
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      if (m[1] !== "(") { vals.add(cadenaPdf(m[1])); continue; }
+      const ini = re.lastIndex - 1, fin = hayCierre ? finCadenaPdf(s, ini) : -1;
+      if (fin < 0) hayCierre = false; else { vals.add(cadenaPdf(s.slice(ini, fin))); re.lastIndex = fin; }
+    }
     for (const v of vals) { filas.push(["PDF Info", k, corta(v)]); hay = true; }
   }
   if (!hay) filas.push(["PDF Info", "(sin diccionario Info en texto plano)", "puede estar en un flujo de objetos comprimido; revisar XMP"]);
   filas.push(["PDF", "paginas (/Type /Page)", String((s.match(/\/Type\s*\/Page(?!s)/g) || []).length)]);
   const eof = (s.match(/%%EOF/g) || []).length;
   filas.push(["PDF", "%%EOF", eof > 1 ? `${eof} (ATENCION: ${eof - 1} actualizacion(es) incremental(es): hay versiones anteriores)` : String(eof)]);
-  const sosp = ["/Encrypt", "/JavaScript", "/JS", "/OpenAction", "/AA", "/Launch", "/EmbeddedFile", "/URI", "/SubmitForm", "/ObjStm"]
-    // k sale de la lista fija anterior, no del archivo analizado.
-    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-    .map((k) => [k, (s.match(new RegExp(k.replace("/", "\\/") + "(?![A-Za-z])", "g")) || []).length]).filter(([, n]) => n);
+  const cuenta = { "/Encrypt": 0, "/JavaScript": 0, "/JS": 0, "/OpenAction": 0, "/AA": 0, "/Launch": 0, "/EmbeddedFile": 0, "/URI": 0, "/SubmitForm": 0, "/ObjStm": 0 };
+  for (const [k] of s.matchAll(/\/(?:Encrypt|JavaScript|JS|OpenAction|AA|Launch|EmbeddedFile|URI|SubmitForm|ObjStm)(?![A-Za-z])/g)) cuenta[k]++;
+  const sosp = Object.entries(cuenta).filter(([, n]) => n);
   filas.push(["PDF", "claves de interes", sosp.length ? sosp.map(([k, n]) => `${k} x${n}`).join(" · ") : "ninguna"]);
 };
 
@@ -302,7 +311,7 @@ const zip = async (u8, filas) => {
     try {
       const ini = d.loc + 30 + dv.getUint16(d.loc + 26, true) + dv.getUint16(d.loc + 28, true), crudo = u8.slice(ini, ini + d.csz);
       const xml = utf8(d.met === 8 ? await RP.inflar(crudo, "deflate-raw") : crudo);
-      for (const m of xml.matchAll(/<([\w]+:[\w]+|Application|Company|AppVersion|Template|TotalTime|Pages|Words)\b[^>]*>([^<]+)<\/\1>/g)) filas.push(["Office " + nombre, m[1], corta(m[2])]);
+      for (const m of xml.matchAll(/<([\w]+:[\w]+|Application|Company|AppVersion|Template|TotalTime|Pages|Words)\b[^<>]*>([^<]+)<\/\1>/g)) filas.push(["Office " + nombre, m[1], corta(m[2])]);
     } catch (err) { filas.push(["Office " + nombre, "error", err.message]); }
   }
 };
@@ -316,7 +325,7 @@ const xmp = (u8, filas) => {
     filas.push(["XMP", "paquete", `${x.length} caracteres @0x${off.toString(16)}`]);
     const vistos = new Set();
     for (const m of x.matchAll(/\s([\w-]+:[\w-]+)="([^"]*)"/g)) if (!/^(xmlns|rdf|x):/.test(m[1]) && !vistos.has(m[1] + m[2])) { vistos.add(m[1] + m[2]); filas.push(["XMP", m[1], corta(m[2])]); }
-    for (const m of x.matchAll(/<([\w-]+:[\w-]+)(?:\s[^>]*)?>([^<]+)<\/\1>/g)) if (!/^rdf:/.test(m[1]) || /^rdf:li$/.test(m[1])) { const v = m[2].trim(); if (v && !vistos.has(m[1] + v)) { vistos.add(m[1] + v); filas.push(["XMP", m[1], corta(v)]); } }
+    for (const m of x.matchAll(/<([\w-]+:[\w-]+)(?:\s[^<>]*)?>([^<]+)<\/\1>/g)) if (!/^rdf:/.test(m[1]) || /^rdf:li$/.test(m[1])) { const v = m[2].trim(); if (v && !vistos.has(m[1] + v)) { vistos.add(m[1] + v); filas.push(["XMP", m[1], corta(v)]); } }
   }
 };
 

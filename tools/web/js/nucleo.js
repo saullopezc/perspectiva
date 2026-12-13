@@ -11,6 +11,10 @@ RP.sha256 = async (buf) => {
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 
+// Texto sin los nulos del final. No se usa /\0+$/: su tiempo crece con el cuadrado de los nulos y un fichero
+// manipulado (200 kB de nulos y otro byte) bloqueaba la pagina mas de un minuto.
+RP.sinNulos = (s) => { let n = s.length; while (n && s.charCodeAt(n - 1) === 0) n--; return s.slice(0, n); };
+
 // Eliminacion gaussiana con pivoteo parcial
 RP.resolver = (A, b) => {
   const n = b.length, M = A.map((f, i) => [...f, b[i]]);

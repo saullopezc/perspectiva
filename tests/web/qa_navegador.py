@@ -800,6 +800,15 @@ def main(img1, img2, video):
         caso(
             "video", "indicador avanza durante la reproduccion", f_rep > f1 + 3, pg.text_content("#fotVideo")
         )
+        for _ in range(
+            5
+        ):  # en un equipo cargado el navegador salta fotogramas y una pasada no basta para medir
+            if "fps medidos" in texto("#fpsMedido"):
+                break
+            pg.evaluate("() => { video.currentTime = 0; return video.play(); }")
+            pg.wait_for_timeout(700)
+            pg.evaluate("() => video.pause()")
+            pg.wait_for_timeout(300)
         caso(
             "video",
             "fps medidos durante la reproduccion",
@@ -880,6 +889,28 @@ def main(img1, img2, video):
             pg.evaluate("() => F0().esquinas.length + F0().aristas.length") == 0,
         )
         pg.screenshot(path=str(SALIDA / "03_video.png"), full_page=True)
+        # equipo lento: el navegador no confirma a tiempo el fotograma buscado. El rotulo no puede ser el del anterior
+        pg2 = ctx.new_page()
+        pg2.goto(HTML.as_uri())
+        pg2.set_input_files("#archivo", video)
+        pg2.wait_for_function("video.readyState >= 2", timeout=10000)
+        pg2.wait_for_timeout(800)
+        lento = pg2.evaluate(
+            """async () => {
+            const espera = (ms) => new Promise((ok) => setTimeout(ok, ms)), real = [];
+            for (const k of [10, 11, 12]) { await RP.irA(video, (k + 0.5) / 30); await espera(500); real.push((await RP.capturar(video, null)).sha256Pixeles); }
+            await RP.irA(video, 10.5 / 30); await espera(600);
+            video.requestVideoFrameCallback = () => 0;
+            const n0 = fuentes.length; document.getElementById("nRango").value = 3; document.getElementById("btnRangoAqui").click(); await espera(3500);
+            const F = fuentes.slice(n0);
+            return { rotulos: F.map((f) => f.origen.fotograma), pixeles: F.length === 3 && F.every((f, i) => f.sha256 === real[i]), distintos: new Set(real).size }; }"""
+        )
+        caso(
+            "video",
+            "sin confirmacion del navegador: rotulos 10, 11, 12 y los pixeles de esos fotogramas",
+            lento == {"rotulos": [10, 11, 12], "pixeles": True, "distintos": 3},
+            lento,
+        )
 
         caso("errores", "sin errores de JavaScript", not errores, errores[:5])
         nav.close()

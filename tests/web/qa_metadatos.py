@@ -390,6 +390,21 @@ def main(insumos):
         )
         pg2.screenshot(path=str(SALIDA / "02_video_capturado.png"), full_page=True)
 
+        # si el calculo de hashes falla se dice: no puede quedarse en "calculando"
+        pg3 = nav.new_page()
+        pg3.goto(HTML.as_uri())
+        pg3.wait_for_timeout(400)
+        pg3.evaluate("() => { RP.hashes = () => Promise.reject(new Error('fallo provocado')); }")
+        pg3.set_input_files("#archivo", str(D / "texto.txt"))
+        pg3.wait_for_timeout(900)
+        m = pg3.text_content("#metaInfo")
+        caso(
+            "hashes",
+            "fallo al calcular: se avisa con el motivo",
+            "no se pudieron calcular (fallo provocado)" in m and "calculando" not in m,
+            m[:90],
+        )
+
         caso("errores", "sin errores de JavaScript", not errores, errores[:5])
         nav.close()
     fallos = [x for x in res if not x["ok"]]
