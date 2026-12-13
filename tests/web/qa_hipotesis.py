@@ -128,6 +128,24 @@ def main(insumos):
         # ---------------- fase 2: aspecto automatico sobre la sintetica (camara conocida f=900, rectangulo 30x15)
         pg.set_input_files("#archivo", str(insumos / "sintetica_sat_persp.png"))
         pg.wait_for_timeout(1000)
+        # «Cargar fuente» (el bloque de la plantilla se activa al haber imagen): los bytes de Overpass con otro nombre entran al selector y dibujan igual que Overpass
+        propia = SALIDA / "FuenteQA.ttf"
+        propia.write_bytes(
+            base64.b64decode(pg.evaluate("() => RP.FUENTES_LIBRES.find((f) => f.familia === 'Overpass').b64"))
+        )
+        pg.evaluate("() => { document.getElementById('ttf').closest('details').open = true; }")
+        with pg.expect_file_chooser() as fc:
+            pg.click("label:has(#ttf)")
+        fc.value.set_files(str(propia))
+        pg.wait_for_function("() => document.getElementById('fuenteTxt').value === 'FuenteQA'", timeout=10000)
+        mq = pg.evaluate(medir, ["P123BCD", {**base, "fuente": "FuenteQA"}])
+        mv = pg.evaluate(medir, ["P123BCD", {**base, "fuente": "Overpass"}])
+        caso(
+            "fuentes",
+            "Cargar fuente: queda elegida en el selector y dibuja como sus bytes (control: distinta de Barlow)",
+            pg.evaluate("() => document.fonts.check('20px \"FuenteQA\"')") and mq == mv and mq != m0,
+            f"propia {mq} · Overpass {mv} · Barlow {m0}",
+        )
         for x, y in sint["esquinas_SI_SD_ID_II"]:
             clic_img(x, y)
         pg.wait_for_timeout(400)
@@ -238,6 +256,31 @@ def main(insumos):
             "control",
             "quitar el punto malo devuelve el residuo bajo",
             pg.evaluate("() => F0().controlRes.rms") < 1,
+        )
+        # referencia manual: el centro del rotulo (cruce de las diagonales) es (15, 7.5) cm, escrito a mano
+        (x1, y1), (x2, y2), (x3, y3), (x4, y4) = sint["esquinas_SI_SD_ID_II"]
+        den = (x1 - x3) * (y2 - y4) - (y1 - y3) * (x2 - x4)
+        t = ((x1 - x2) * (y2 - y4) - (y1 - y2) * (x2 - x4)) / den
+        centro = (x1 + t * (x3 - x1), y1 + t * (y3 - y1))
+        poner("#refControl", "manual")
+        manual = {}
+        for x_cm in ("15", "25"):
+            poner("#refX", x_cm)
+            poner("#refY", "7.5")
+            clic_img(*centro)
+            pg.wait_for_timeout(400)
+            manual[x_cm] = pg.evaluate(
+                "() => ({ ref: F0().controlRef.at(-1), r: F0().controlRes.r.at(-1), rms: F0().controlRes.rms })"
+            )
+            pg.click("[data-quitar='6']")
+            pg.wait_for_timeout(300)
+        caso(
+            "control",
+            "referencia manual X=15, Y=7.5 cm en el centro: anotada y con residuo < 2 px (control: X=25 da > 3 px)",
+            manual["15"]["ref"] == {"id": "manual", "xy": [15, 7.5]}
+            and manual["15"]["r"] < 2
+            and manual["25"]["r"] > 3,
+            manual,
         )
 
         # registro JSON: incluye control y plantilla; reproducirlo deja la misma salida

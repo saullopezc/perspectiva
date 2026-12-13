@@ -108,11 +108,14 @@ ok(ay === -2 && ax === 1, `alinear recupera el desplazamiento (${ay}, ${ax})`);
 const cad = RP.cadenaAjustes({ w: 4, h: 2, rgb: new Float32Array(24).fill(200) }, { gris: true, ruido: "no", movimiento: false, campoPlano: "no", clahe: false, autoNiveles: false, negro: 0, blanco: 255, gamma: 1, brillo: 0, contraste: 0, enfoque: 0, vista: "normal", binarizar: false, negativo: true });
 ok(cad.data[0] === 55, "cadena: negativo 200 -> 55");
 
+// valores de los controles de color, ruido y luminancia en su posicion neutra (los del HTML)
+const AJUSTES_NEUTROS = { gananciaR: 1, gananciaG: 1, gananciaB: 1, temperatura: 0, saturacion: 1, tono: 0, modoGris: "color", mezclaR: 1, mezclaG: 0, mezclaB: 0, gris: false,
+  ruido: "no", ruidoRadio: 1, ruidoRango: 25, movimiento: false, movLong: 5, movAng: 0, movIters: 15, campoPlano: "no", campoSigma: 15, clahe: false, claheClip: 2.5, claheTx: 4, claheTy: 2,
+  autoNiveles: false, negro: 0, blanco: 255, gamma: 1, brillo: 0, contraste: 0, enfoque: 0, radioEnf: 2, vista: "normal", binarizar: false, umbral: 128, negativo: false };
+
 // descripcion del procesamiento (informe y registro): cada ajuste que cambia la salida aparece, y solo ese
 {
-  const w = 48, h = 32, N = w * h, base = { gananciaR: 1, gananciaG: 1, gananciaB: 1, temperatura: 0, saturacion: 1, tono: 0, modoGris: "color", mezclaR: 1, mezclaG: 0, mezclaB: 0, gris: false,
-    ruido: "no", ruidoRadio: 1, ruidoRango: 25, movimiento: false, movLong: 5, movAng: 0, movIters: 15, campoPlano: "no", campoSigma: 15, clahe: false, claheClip: 2.5, claheTx: 4, claheTy: 2,
-    autoNiveles: false, negro: 0, blanco: 255, gamma: 1, brillo: 0, contraste: 0, enfoque: 0, radioEnf: 2, vista: "normal", binarizar: false, umbral: 128, negativo: false };
+  const w = 48, h = 32, N = w * h, base = AJUSTES_NEUTROS;
   const rgb = Float32Array.from({ length: N * 3 }, (_, i) => 60 + ((i * 7919) % 97) + ((i / 3) % w)); // sin azar: repetible
   const correr = (c) => { const P = { ...base, ...c }, m = {}; return { P, sal: RP.cadenaAjustes({ w, h, rgb }, P, m).data, pasos: RP.describirAjustes(P, m) }; };
   const iguales = (a, b) => a.every((v, i) => v === b[i]), neutra = correr({});
@@ -134,6 +137,61 @@ ok(cad.data[0] === 55, "cadena: negativo 200 -> 55");
   const dif = (x) => x.reduce((m, v, i) => Math.max(m, Math.abs(v - r.sal[i])), 0);
   ok(r.pasos.length === 3 && dif(rehacer(a.minimoMedido)) <= 1, `grises + CLAHE + auto-niveles rehechos con la descripcion: diferencia maxima ${dif(rehacer(a.minimoMedido))} nivel (por el redondeo a 4 decimales)`);
   ok(dif(rehacer(a.minimoMedido + 10)) > 1, "control: con otro minimo la salida no coincide");
+}
+
+// el valor de cada ajuste, frente a su formula escrita aqui aparte (sin las funciones de la herramienta). Se pasa por la
+// cadena completa con los mismos parametros que ponen los controles, asi que tambien se comprueba como los traduce.
+// Cada caso lleva su control: con otro valor del parametro la formula ya no coincide.
+{
+  const w = 40, h = 24, N = w * h, X = (i) => i % w, Y = (i) => Math.floor(i / w);
+  const img = Float32Array.from({ length: N }, (_, i) => 30.5 + 3 * X(i) + 2 * Y(i) + ((i * 7919) % 23)); // gradiente con textura; nunca entero
+  const rgb = new Float32Array(N * 3);
+  img.forEach((v, i) => rgb.fill(v, i * 3, i * 3 + 3));
+  const salida = (c, fuente = rgb) => { const d = RP.cadenaAjustes({ w, h, rgb: fuente }, { ...AJUSTES_NEUTROS, gris: true, ...c }).data; return Float32Array.from({ length: N }, (_, i) => d[i * 4]); };
+  const recorte = (v) => Math.min(255, Math.max(0, v)), en = (a, x, y) => a[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+  const difMax = (s, o) => s.reduce((m, v, i) => Math.max(m, Math.abs(v - Math.round(recorte(o[i])))), 0);
+  const gauss2d = (a, s) => { // ventana completa (no separable), radio 3 sigma y bordes replicados
+    const r = Math.ceil(3 * s);
+    return a.map((_, i) => { let t = 0, p = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const k = Math.exp(-(dx * dx) / (2 * s * s)) * Math.exp(-(dy * dy) / (2 * s * s)); t += k * en(a, X(i) + dx, Y(i) + dy); p += k; } return t / p; });
+  };
+  const bilateral = (a, se, sr) => {
+    const r = Math.ceil(2 * se);
+    return a.map((c, i) => { let t = 0, p = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const v = en(a, X(i) + dx, Y(i) + dy), k = Math.exp(-(dx * dx + dy * dy) / (2 * se * se) - ((v - c) ** 2) / (2 * sr * sr)); t += k * v; p += k; } return t / p; });
+  };
+  const niveles = (n, b, g) => img.map((v) => 255 * Math.pow(Math.min(1, Math.max(0, (v - n) / Math.max(1, b - n))), 1 / g));
+  const brilloContraste = (b, c) => img.map((v) => ((259 * (c + 255)) / (255 * (259 - c))) * (v - 128) + 128 + b);
+  const nitidez = (e, s) => { const g = gauss2d(img, s); return img.map((v, i) => v + (e / 100) * (v - g[i])); };
+  const casos = [
+    ["filtro gaussiano (radio 3 -> sigma 1.5)", { ruido: "gaussiano", ruidoRadio: 3 }, gauss2d(img, 1.5), gauss2d(img, 3)],
+    ["filtro bilateral (sigma 2 px, rango 25)", { ruido: "bilateral", ruidoRadio: 2, ruidoRango: 25 }, bilateral(img, 2, 25), bilateral(img, 1, 25)],
+    ["niveles (negro 40, blanco 200, gamma 1.6)", { negro: 40, blanco: 200, gamma: 1.6 }, niveles(40, 200, 1.6), niveles(40, 200, 1 / 1.6)],
+    ["brillo 20 y contraste 60", { brillo: 20, contraste: 60 }, brilloContraste(20, 60), brilloContraste(0, 60)],
+    ["nitidez 150 (radio 4 -> sigma 2)", { enfoque: 150, radioEnf: 4 }, nitidez(150, 2), nitidez(150, 1)],
+    ["binarizado (umbral 100)", { binarizar: true, umbral: 100 }, img.map((v) => (v >= 100 ? 255 : 0)), img.map((v) => (v >= 120 ? 255 : 0))],
+  ];
+  for (const [n, c, bien, mal] of casos) {
+    const s = salida(c), d = difMax(s, bien), dm = difMax(s, mal);
+    ok(d <= 1 && dm > 1, `${n} = su formula (diferencia ${d}; control con otro parametro: ${dm})`);
+  }
+  // CLAHE: con una tesela y sin recorte es la ecualizacion clasica; con recorte, cada nivel aporta como mucho el limite
+  // mas su parte del exceso; con varias teselas, el pixel del centro de cada una usa solo la tabla de su tesela
+  const ent = Float32Array.from(img, Math.floor), rgbE = new Float32Array(N * 3);
+  ent.forEach((v, i) => rgbE.fill(v, i * 3, i * 3 + 3));
+  const tabla = (vals, clip) => {
+    const hist = new Array(256).fill(0); vals.forEach((v) => hist[Math.round(v)]++);
+    const lim = Math.max(1, (clip * vals.length) / 256), exceso = hist.reduce((t, v) => t + Math.max(0, v - lim), 0);
+    let acc = 0; return hist.map((v) => { acc += Math.min(v, lim) + exceso / 256; return (acc * 255) / vals.length; });
+  };
+  const tesela = (i, j, tx, ty) => { const tw = w / tx, th = h / ty, v = []; for (let y = Math.floor(j * th); y < Math.floor((j + 1) * th); y++) for (let x = Math.floor(i * tw); x < Math.floor((i + 1) * tw); x++) v.push(ent[y * w + x]); return v; };
+  const he = tabla([...ent], 256), heMal = tabla([...ent], 1);
+  const s1 = salida({ clahe: true, claheTx: 1, claheTy: 1, claheClip: 256 }, rgbE);
+  ok(difMax(s1, ent.map((v) => he[v])) <= 1 && difMax(s1, ent.map((v) => heMal[v])) > 1, `CLAHE 1x1 sin recorte = ecualizacion del histograma (diferencia ${difMax(s1, ent.map((v) => he[v]))})`);
+  const t2 = tabla([...ent], 2), s2 = salida({ clahe: true, claheTx: 1, claheTy: 1, claheClip: 2 }, rgbE);
+  ok(difMax(s2, ent.map((v) => t2[v])) <= 1 && difMax(s2, ent.map((v) => he[v])) > 1, `CLAHE 1x1 limite 2 = histograma recortado y exceso repartido (diferencia ${difMax(s2, ent.map((v) => t2[v]))})`);
+  const s4 = salida({ clahe: true, claheTx: 4, claheTy: 2, claheClip: 256 }, rgbE), centros = [];
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) { const x = (i + 0.5) * (w / 4), y = (j + 0.5) * (h / 2), v = ent[y * w + x]; centros.push([s4[y * w + x], tabla(tesela(i, j, 4, 2), 256)[v], he[v]]); }
+  ok(centros.every(([s, t]) => Math.abs(s - Math.round(t)) <= 1) && centros.some(([s, , g]) => Math.abs(s - Math.round(g)) > 1),
+    "CLAHE 4x2: el centro de cada tesela usa su propia tabla (control: la tabla global no coincide)");
 }
 
 // color
