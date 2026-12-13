@@ -61,8 +61,9 @@ def main(img1, img2, video):
                 permissions=["clipboard-read", "clipboard-write"],
             )
         pg = ctx.new_page()
-        errores = []
+        errores, dialogos = [], []
         pg.on("pageerror", lambda e: errores.append(f"pageerror: {e}"))
+        pg.on("dialog", lambda dl: (dialogos.append(dl.message), dl.dismiss()))
         pg.on(
             "console",
             lambda m: (
@@ -651,8 +652,20 @@ def main(img1, img2, video):
                     "() => pila.length > 0", timeout=10000
                 )  # sin pila no hay nada que exportar
             pg.select_option("#contenidoExp", c)
-            with pg.expect_download() as d:
-                pg.click("#btnExportar")
+            try:
+                with pg.expect_download(timeout=20000) as d:
+                    pg.click("#btnExportar")
+            except Exception:  # sin descarga: se dice que paso en la pagina en vez de solo agotar la espera
+                estado = pg.evaluate(
+                    "() => ({ pila: pila.length, plana: !!ultimaPlana, ocupado: document.getElementById('ocupado').textContent, exportadas: exportaciones.length })"
+                )
+                caso(
+                    "exportar",
+                    f"contenido {c}: llega la descarga",
+                    False,
+                    {"avisos": dialogos, "errores": errores, **estado},
+                )
+                continue
             dest = SALIDA / d.value.suggested_filename
             d.value.save_as(dest)
             caso(
