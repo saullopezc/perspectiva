@@ -68,6 +68,9 @@ El CI de calidad de GitLab repite ese formato (`quality:format`) y falla si hay 
 se suprime en su línea con `nosemgrep: <regla>` y el motivo. Las acciones de GitHub van fijadas al commit, con su versión en el
 comentario: al actualizarlas se cambian los dos.
 
+SonarQube informa y no detiene el CI. Su alcance está en `sonar-project.properties`: `tools/` y `.github/` son código y `tests/`,
+pruebas. La cobertura no se exige porque las pruebas abren la herramienta en un navegador y no la miden.
+
 ## Licencias
 
 Perspectiva se distribuye bajo la **Apache License 2.0** ([LICENSE](LICENSE), avisos en [NOTICE](NOTICE)).
