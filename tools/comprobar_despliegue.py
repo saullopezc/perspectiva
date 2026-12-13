@@ -73,10 +73,24 @@ def version_esperada(sha):
         return json.loads((destino / "version.json").read_text(encoding="utf-8"))["version"]
 
 
+def abridor_web():
+    """Cliente que solo sabe abrir http(s): sin manejadores de file://, ftp:// ni data:."""
+    abridor = urllib.request.OpenerDirector()
+    for manejador in (
+        urllib.request.ProxyHandler,
+        urllib.request.HTTPHandler,
+        urllib.request.HTTPSHandler,
+        urllib.request.HTTPRedirectHandler,
+        urllib.request.HTTPDefaultErrorHandler,
+        urllib.request.HTTPErrorProcessor,
+        urllib.request.UnknownHandler,  # cualquier otro esquema: URLError
+    ):
+        abridor.add_handler(manejador())
+    return abridor
+
+
 def version_publicada(url):
-    # main() solo admite http(s): una URL file:// no llega aqui.
-    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-    with urllib.request.urlopen(f"{url.rstrip('/')}/version.json?t={time.time_ns()}", timeout=30) as r:
+    with abridor_web().open(f"{url.rstrip('/')}/version.json?t={time.time_ns()}", timeout=30) as r:
         return json.loads(r.read().decode())["version"]
 
 

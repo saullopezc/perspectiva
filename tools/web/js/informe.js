@@ -57,7 +57,7 @@ async function generarInforme() {
   // archivos
   const vigentes = archivos.filter((A) => !A.retirado);
   S.push("<h2>Archivos cargados</h2>" + (vigentes.length ? tablaHtml(["archivo", "clase", "bytes", "MD5", "SHA-1", "SHA-256"], vigentes.map((A) => [
-    escHtml(A.nombre), escHtml(A.clase), A.hashes ? A.hashes.bytes : "", ...(A.hashes ? [A.hashes.md5, A.hashes.sha1] : ["(calculando)", ""]).map(escHtml), `<code>${escHtml(A.sha256)}</code>`]))
+    escHtml(A.nombre), escHtml(A.clase), A.hashes ? A.hashes.bytes : "", ...(A.hashes ? [A.hashes.md5, A.hashes.sha1] : [A.errorHashes ? "(no calculado)" : "(calculando)", ""]).map(escHtml), `<code>${escHtml(A.sha256)}</code>`]))
     + `<details><summary>SHA-512 y CRC32</summary>${tablaHtml(["archivo", "SHA-512", "CRC32"], vigentes.map((A) => [escHtml(A.nombre), `<code>${escHtml(A.hashes?.sha512 || "")}</code>`, escHtml(A.hashes?.crc32 || "")]))}</details>`
     : "<p>Ninguno.</p>"));
   const resumenes = vigentes.filter((A) => A.estructura).map((A) => `<details><summary>${escHtml(A.nombre)}</summary><pre>${escHtml(resumenArchivo(A))}</pre></details>`);
