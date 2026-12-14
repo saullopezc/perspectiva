@@ -5,7 +5,7 @@
 // Author: Saul López
 // Date:   2026-11-13
 // Modified By: Saul López
-// Modified Date: 2026-11-27
+// Modified Date: 2026-12-14
 // -----------------------------------------------------------------------------
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -243,6 +243,7 @@ function seguirFotogramas() {
 }
 video.addEventListener("timeupdate", () => { if (!("requestVideoFrameCallback" in HTMLVideoElement.prototype)) mostrarT(video.currentTime); });
 video.addEventListener("loadedmetadata", () => { RP.reiniciarPts(); deltas.length = 0; mostrarT(0); seguirFotogramas(); });
+RP.seguirBusqueda(video);
 $("btnUsarFps").onclick = () => { const m = /([\d.]+)/.exec($("fpsMedido").textContent); if (m) { $("fps").value = (+m[1]).toFixed(2); mostrarT(); } };
 $("btnDesdeAqui").onclick = () => { video.pause(); $("rDesde").value = video.currentTime.toFixed(3); };
 $("btnHastaAqui").onclick = () => { video.pause(); $("rHasta").value = video.currentTime.toFixed(3); };
