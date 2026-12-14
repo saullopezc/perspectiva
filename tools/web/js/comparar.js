@@ -6,7 +6,7 @@
 // Author: Saul López
 // Date:   2026-11-15
 // Modified By:   Saul López
-// Modified Date: 2026-11-19
+// Modified Date: 2026-12-14
 // -----------------------------------------------------------------------------
 "use strict";
 
@@ -86,6 +86,8 @@ function puntuar(ctx, txt, params, modelo, porCaracter = false) {
   if (!ctx.tinta || ctx.tinta.length !== n) ctx.tinta = new Float32Array(n); // reutilizado entre evaluaciones
   const tinta = ctx.tinta;
   for (let i = 0; i < tinta.length; i++) tinta[i] = a[i * 4 + 3] / 255;
+  // se suelta ya: Firefox retiene cada ImageData hasta que acaba la tarea (3 MiB por evaluacion: la pestana moria sin memoria)
+  a.buffer.transfer?.(0);
   const modeloBloques = modelo.tipo === "gauss" ? { ...modelo, sigma: modelo.sigma / ctx.f } : modelo; // sigma en px de la imagen
   const mod = RP.degradar(RP.integrarEnImagen(tinta, lienzo.width, lienzo.height, ctx.k, ctx.Hc, 0, 0, ctx.bw, ctx.bh, ctx.m), ctx.bw, ctx.bh, modeloBloques, ctx.x0, ctx.y0);
   const r = { txt, ncc: RP.ncc(mod, ctx.obs, ctx.mascara) };

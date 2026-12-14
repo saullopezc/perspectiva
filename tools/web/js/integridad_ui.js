@@ -5,7 +5,7 @@
 // Author: Saul López
 // Date:   2026-11-15
 // Modified By:   Saul López
-// Modified Date: 2026-11-19
+// Modified Date: 2026-12-13
 // -----------------------------------------------------------------------------
 "use strict";
 
@@ -73,9 +73,7 @@ async function calcularELA() {
   const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", q / 100));
   const recomp = pixeles(await decodificar(blob), F.w, F.h).data, orig = F.datos.data;
   let r = RP.ela(orig, recomp, F.w * F.h, 1), ampUsada = amp;
-  if ($("elaAuto").checked) { // autoescala: el percentil 99 del error pasa a blanco (los errores suelen ser decimas de nivel)
-    const p99 = RP.percentil(r.mapa, 0.99); ampUsada = p99 > 0 ? Math.min(255, 255 / p99) : 1;
-  }
+  if ($("elaAuto").checked) ampUsada = RP.ampAutoescala(r.mapa); // el percentil 99 del error (donde lo hay) pasa a blanco
   r = RP.ela(orig, recomp, F.w * F.h, ampUsada);
   ultimoELA = { orig, recomp, w: F.w, h: F.h, calidad: q, amplificacion: +ampUsada.toFixed(2), media: r.media };
   const cv = $("elaCanvas"); cv.width = F.w; cv.height = F.h; const x = cv.getContext("2d"), d = x.createImageData(F.w, F.h);

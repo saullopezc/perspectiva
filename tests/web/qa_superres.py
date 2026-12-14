@@ -100,6 +100,15 @@ def main(d):
         media = medir("media")
         sr0 = medir("superres", 0)
         sr8 = medir("superres", 8)
+        sr8_06 = medir("superres", 8, sigma=0.6)
+        sig = pg.evaluate("() => ultimoSR.sigma")
+        medir("superres", 8)  # vuelve a sigma 0.3 para los casos siguientes
+        caso(
+            "exactos",
+            "sigma de la superresolucion: 0.6 llega al calculo (anotada) y da otro resultado que 0.3",
+            sig == 0.6 and abs(sr8_06 - sr8) > 1e-4,
+            f"error 0.3: {sr8:.4f} · 0.6: {sr8_06:.4f}",
+        )
         info = pg.text_content("#infoSR")
         pg.locator("#salida").screenshot(path=str(SALIDA / "01_superres_exactos.png"))
         pg.evaluate(MEDIA_RL, 8)
