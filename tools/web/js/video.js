@@ -3,6 +3,8 @@
 // se copia el fotograma decodificado por el navegador a un canvas).
 // Author: Saul López
 // Date:   2026-11-13
+// Modified By:   Saul López
+// Modified Date: 2026-12-14
 // -----------------------------------------------------------------------------
 "use strict";
 window.RP = window.RP || {};
@@ -11,11 +13,20 @@ window.RP = window.RP || {};
 // instante hasta que el navegador confirma el fotograma nuevo: en un equipo lento el aviso llega tarde, o llega antes el
 // del fotograma anterior, y darlo por bueno rotulaba la captura con un numero que no era el suyo.
 RP.ptsPresentado = null;
-let ptsCaduco = null; // el de antes de la ultima busqueda
-RP.reiniciarPts = () => { RP.ptsPresentado = ptsCaduco = null; };
+let busqueda = null; // [de, a] de la ultima busqueda de la herramienta; vale hasta la siguiente (pueden llegar varios avisos viejos)
+// Aviso de un fotograma anterior a la busqueda `de` -> `a`: un fotograma nunca empieza despues del instante que se ve,
+// asi que al avanzar el nuevo es posterior a `de` y al retroceder no pasa de `a`. Comparar solo con el ultimo pts conocido
+// no basta: si un aviso tarda mas que el limite de espera, llega durante el paso siguiente y lo rotulaba con su numero
+RP.ptsViejo = (pts, de, a) => (a < de ? pts > a + 1e-3 : pts <= de + 1e-4);
+RP.reiniciarPts = () => { RP.ptsPresentado = busqueda = null; };
 RP.anotarPts = (pts) => {
-  if (pts === ptsCaduco) return false;
-  ptsCaduco = null; RP.ptsPresentado = pts; return true;
+  if (busqueda && RP.ptsViejo(pts, ...busqueda)) return false;
+  RP.ptsPresentado = pts; return true;
+};
+// Al reproducir, o al buscar con los controles del navegador, lo que se presente ya no responde a la busqueda de la herramienta
+RP.seguirBusqueda = (video) => {
+  video.addEventListener("play", RP.reiniciarPts);
+  video.addEventListener("seeking", () => { if (!busqueda || Math.abs(video.currentTime - busqueda[1]) > 3e-3) RP.reiniciarPts(); });
 };
 const hayRVFC = typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype;
 const esperarPresentacion = (video) => new Promise((ok) => {
@@ -32,7 +43,7 @@ const esperarPresentacion = (video) => new Promise((ok) => {
 RP.irA = async (video, t) => {
   t = Math.max(0, Math.min(video.duration || t, t));
   if (Math.abs(video.currentTime - t) < 1e-4) return RP.ptsPresentado;
-  ptsCaduco = RP.ptsPresentado ?? ptsCaduco; RP.ptsPresentado = null;
+  busqueda = [Math.max(video.currentTime, RP.ptsPresentado ?? 0), t]; RP.ptsPresentado = null;
   const presentado = esperarPresentacion(video);
   await new Promise((ok) => { video.addEventListener("seeked", ok, { once: true }); video.currentTime = t; });
   return presentado;

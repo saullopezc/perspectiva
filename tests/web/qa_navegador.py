@@ -10,7 +10,7 @@
 # Author: Saul López
 # Date:   2026-11-13
 # Modified By:   Saul López
-# Modified Date: 2026-11-19
+# Modified Date: 2026-12-14
 # -----------------------------------------------------------------------------
 import json
 import os
@@ -930,6 +930,29 @@ def main(img1, img2, video):
         ult = pg.evaluate("() => fuentes.slice(-3).map(F => F.origen.fotograma)")
         caso(
             "video", "N=3 capturados son fotogramas consecutivos", ult == list(range(ult[0], ult[0] + 3)), ult
+        )
+        # equipo lento: cada aviso de fotograma llega 450 ms tarde (mas que el limite de espera), durante el paso siguiente
+        lento = pg.evaluate(
+            """async () => {
+              const pedir = HTMLVideoElement.prototype.requestVideoFrameCallback, espera = (ms) => new Promise((r) => setTimeout(r, ms));
+              video.requestVideoFrameCallback = (f) => pedir.call(video, (n, m) => setTimeout(() => f(n, m), 450));
+              const rotulos = [];
+              await RP.irA(video, 20.5 / 30); await espera(1000);
+              for (const n of [1, 1, 1, 1, -1, -1, -1]) {
+                await RP.pasoFotograma(video, n, 30);
+                rotulos.push(RP.indiceFotograma((await RP.capturar(video, null)).t, 30));
+              }
+              delete video.requestVideoFrameCallback; await espera(600);
+              video.currentTime = 10.5 / 30; await espera(1000); // busqueda con los controles del navegador: tambien se sigue
+              rotulos.push(RP.indiceFotograma(RP.ptsPresentado ?? -1, 30));
+              return rotulos;
+            }"""
+        )
+        caso(
+            "video",
+            "avisos de fotograma tardios: cada captura lleva su numero, no el del paso anterior",
+            lento == [21, 22, 23, 24, 23, 22, 21, 10],
+            lento,
         )
         pg.evaluate(
             "() => { const F = F0(); F.esquinas = [[F.w*.3, F.h*.35], [F.w*.7, F.h*.35], [F.w*.7, F.h*.65], [F.w*.3, F.h*.65]]; dibujarFuente(); procesar(); }"
