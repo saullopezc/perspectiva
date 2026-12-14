@@ -8,6 +8,8 @@
 // Son INDICIOS: ninguno prueba por si solo una manipulacion ni su ausencia.
 // Author: Saul López
 // Date:   2026-11-15
+// Modified By:   Saul López
+// Modified Date: 2026-12-13
 // -----------------------------------------------------------------------------
 "use strict";
 window.RP = window.RP || {};
@@ -76,6 +78,13 @@ RP.percentil = (mapa, p) => {
   let acc = 0; const objetivo = p * mapa.length;
   for (let v = 0; v < 256; v++) { acc += h[v]; if (acc >= objetivo) return v; }
   return 255;
+};
+
+// Amplificacion de la autoescala del ELA: el percentil 99 de los pixeles CON error pasa a blanco. Con todos los pixeles,
+// recomprimir a la calidad del original deja error 0 en mas del 99 % (medido: 99,4 %), el percentil sale 0 y el mapa negro
+RP.ampAutoescala = (mapa) => {
+  const conError = mapa.filter((v) => v > 0), p99 = conError.length ? RP.percentil(conError, 0.99) : 0;
+  return p99 > 0 ? Math.min(255, 255 / p99) : 1;
 };
 
 // Media del mapa ELA (sin amplificar) dentro de un rectangulo, para comparar zonas

@@ -204,7 +204,8 @@ imágenes nítidas y grandes la comparación trabaja por bloques para no bloquea
     regenerada). Se muestran miniatura, imagen reducida y diferencia.
 - **ELA** (análisis del nivel de error): recomprime y amplifica la diferencia. Debe hacerse a la **calidad del
   original**, que *Analizar* fija sola a partir de las tablas; a 90-95 no distingue lo pegado (medido). Con *autoescala*,
-  el percentil 99 del error pasa a blanco. **abrir ELA como imagen** lo añade al carrusel para ampliarlo.
+  el percentil 99 del error de los píxeles que lo tienen pasa a blanco (a la calidad del original casi todos quedan en
+  0). **abrir ELA como imagen** lo añade al carrusel para ampliarlo.
 - **Mapas de calor** sobre la imagen (con *opacidad* regulable y *abrir mapa como imagen*):
   - **Mapa de ruido:** compara el nivel de ruido de cada bloque de 16 px con el de la imagen (mediana). Rojo: más
     ruido; azul: menos. Una zona pegada de otra foto, suavizada o retocada suele tener un ruido distinto. Las texturas,

@@ -398,6 +398,11 @@ ok(RP.tablasCuantizacion(Uint8Array.from([0x89, 0x50, 0x4e, 0x47])).length === 0
 const o4 = Uint8ClampedArray.from([10, 10, 10, 255, 50, 50, 50, 255]), r4 = Uint8ClampedArray.from([12, 10, 7, 255, 50, 50, 50, 255]);
 const el = RP.ela(o4, r4, 2, 10);
 ok(el.mapa[0] === 30 && el.mapa[1] === 0 && el.media === 1.5, "ELA: maximo por canal amplificado (3 x 10) y media sin amplificar");
+// autoescala: 995 pixeles sin error y 5 con error 1..5 (como al recomprimir a la calidad del original) -> el maximo a
+// blanco, no x1; control: sin ningun error, x1
+{ const m = new Uint8ClampedArray(1000); m.set([1, 2, 3, 4, 5], 995);
+  ok(RP.percentil(m, 0.99) === 0 && RP.ampAutoescala(m) === 51 && RP.ampAutoescala(new Uint8ClampedArray(9)) === 1,
+    `ELA autoescala: percentil 99 de los pixeles con error (x${RP.ampAutoescala(m)}; con todos saldria x1 y el mapa negro)`); }
 
 // mapas de calor: ruido x4 en una zona -> razon ~4 dentro y ~1 fuera; control sin zona -> ~1 en las dos
 { let s3 = 3; const az = () => ((s3 = (s3 * 1103515245 + 12345) % 2147483648) / 2147483648);
