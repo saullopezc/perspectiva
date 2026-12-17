@@ -168,6 +168,13 @@
   #histoInfo { font:11px/1.4 var(--mono); margin:0; white-space:pre; }
   #salida { image-rendering:pixelated; display:block; position:absolute; left:0; top:0; }
   video { width:100%; max-height:220px; background:var(--lienzo); border-radius:var(--radio); }
+  /* video en pantalla completa (video_pantalla.js): nativa o, si el navegador no deja, la ventana entera */
+  #barraPC { display:none; }
+  #videoMarco.pc { position:fixed; inset:0; z-index:1000; display:flex; flex-direction:column; background:#000; }
+  #videoMarco.pc video { flex:1; min-height:0; max-height:none; height:100%; object-fit:contain; border-radius:0; }
+  #videoMarco.pc #barraPC { display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:8px 10px;
+                            padding-bottom:max(8px, env(safe-area-inset-bottom)); background:var(--sup); }
+  #barraPC #btnPCSalir { margin-left:auto; }
 
   /* ---- controles ---- */
   label { display:flex; align-items:center; gap:8px; margin:4px 0; color:var(--tenue); font-size:12.5px; }
@@ -369,11 +376,20 @@
         <summary>Video <span class="sub" id="tVideo">fot. 0 · t = 0.000 s</span></summary>
         <div class="cuerpo">
           <div class="fila"><select id="selVideo" aria-label="Video activo"></select></div>
-          <video id="video" controls muted playsinline preload="auto"></video>
+          <div id="videoMarco">
+            <video id="video" controls controlslist="nofullscreen" muted playsinline preload="auto"></video>
+            <div id="barraPC" role="toolbar" aria-label="Video en pantalla completa">
+              <button id="btnPCAnt" title="Fotograma anterior (←)">◀ 1 fot.</button><button id="btnPCSig" title="Fotograma siguiente (→)">1 fot. ▶</button>
+              <button class="primario" id="btnPCCapturar" title="Capturar el fotograma (C)">Capturar</button>
+              <span class="etiqueta" id="fotPC"></span><span class="ayuda" id="avisoPC" aria-live="polite"></span>
+              <button id="btnPCSalir" title="Salir de pantalla completa (Esc)">✕ salir</button>
+            </div>
+          </div>
           <div class="fila">
             <button id="btnFotAnt">◀ 1 fot.</button><button id="btnFotSig">1 fot. ▶</button>
             <label>fps <input type="number" id="fps" value="30" step="any" min="1"></label>
             <button class="primario" id="btnCapturar">Capturar</button>
+            <button class="chico" id="btnPantallaCompleta" title="Video en pantalla completa con navegacion por fotograma y captura">⛶ pantalla completa</button>
           </div>
           <div class="fila"><span class="etiqueta" id="fotVideo">fotograma 0 / 0</span>
             <button class="chico" id="btnDesdeAqui" title="Rango: desde el fotograma actual">⇤ desde aqui</button>
@@ -670,6 +686,7 @@
 <script src="js/ayuda_contenido.js"></script>
 <script src="js/superres.js"></script>
 <script src="js/apilado.js"></script>
+<script src="js/video_pantalla.js"></script>
 <script src="js/interfaz.js"></script>
 <script src="js/version.js"></script>
 </body>

@@ -100,6 +100,10 @@ botones **＋**/**－** del lienzo y el deslizador de zoom de la salida.
   es una aproximación.
 - **Capturar** el fotograma actual, o un **rango** (desde/hasta en segundos, cada N fotogramas, o N fotogramas desde el
   actual). Cada captura guarda su origen: vídeo (SHA-256), tiempo y número de fotograma.
+- **⛶ pantalla completa**: el vídeo ocupa la pantalla con una barra propia: ◀ / ▶ 1 fot., *Capturar*, el fotograma y
+  el tiempo, el aviso de la última captura (`capturado fot. N`) y *✕ salir*. Teclas: **← / →** un fotograma, **C**
+  capturar, **Esc** salir. Las capturas son las mismas que desde el bloque Vídeo (mismo número y mismo registro). Si el
+  navegador no permite la pantalla completa (iPhone), el vídeo ocupa la ventana entera.
 - **Objetos en movimiento:** con *al capturar: seguir los puntos del fotograma anterior* (activado por defecto), al
   capturar un fotograma —suelto o en rango— del mismo vídeo, los puntos marcados en el anterior se buscan en el nuevo:
   si el objeto o la cámara se mueven, los puntos lo siguen. Con *y apilarlos*, los fotogramas de un rango se apilan.

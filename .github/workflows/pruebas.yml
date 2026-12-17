@@ -97,6 +97,8 @@ jobs:
         run: python tests/web/qa_controles.py "$RUNNER_TEMP/insumos"
       - name: Video con fps variables
         run: python tests/web/qa_fps_variable.py "$RUNNER_TEMP/insumos/muestras"
+      - name: Video en pantalla completa
+        run: python tests/web/qa_video_pantalla.py "$RUNNER_TEMP/insumos/muestras"
       - name: Maqueta (controles que se salen)
         run: python tests/web/qa_maqueta.py "$RUNNER_TEMP/insumos/muestras/muestra_b.png"
       - name: Resultados de la ejecucion
