@@ -13,6 +13,8 @@
 #       DIR_BASE/muestras, DIR_BASE/integridad, DIR_BASE/estructura
 # Author: Saul López
 # Date:   2026-11-19
+# Modified By: Saul López
+# Modified Date: 2026-12-17
 # -----------------------------------------------------------------------------
 import base64
 import io
@@ -211,6 +213,33 @@ def muestras(d):
             "-pix_fmt",
             "yuv420p",
             str(d / "clip.webm"),
+        ],
+        check=True,
+    )
+    # los mismos fotogramas a ritmo VARIABLE (intervalos 1, 1 y 2 veces 1/25 s): el numero de fotograma no
+    # sale de t * fps. VP9 en MP4 para que lo reproduzcan Chromium y Firefox
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-framerate",
+            "30",
+            "-i",
+            str(fr / "f%03d.png"),
+            "-vf",
+            "settb=1/1000,setpts=(N+floor(N/3))*40/TB/1000",
+            "-fps_mode",
+            "passthrough",
+            "-c:v",
+            "libvpx-vp9",
+            "-b:v",
+            "400k",
+            "-pix_fmt",
+            "yuv420p",
+            str(d / "vfr.mp4"),
         ],
         check=True,
     )
@@ -479,6 +508,40 @@ def estructura(d, base):
         "1",
         "tono.wav",
     )
+    # fps variables con B-frames (ctts y lista de edicion): para el instante de cada fotograma frente a ffprobe
+    run(
+        *SRC,
+        "-vf",
+        "settb=1/1000,setpts=(N+floor(N/3))*40/TB/1000",
+        "-fps_mode",
+        "passthrough",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-an",
+        "vfr_h264.mp4",
+    )
+    for f in ("h264_aac.mp4", "hevc_aac.mp4", "vfr_h264.mp4"):
+        pts = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "frame=pts_time",
+                "-of",
+                "csv=p=0",
+                f,
+            ],
+            check=True,
+            cwd=d,
+            capture_output=True,
+            text=True,
+        ).stdout
+        (d / f"{f}.pts.txt").write_text(pts)
     for f in ("h264_aac.mp4", "h264_rot90.mp4", "hevc_aac.mp4", "vp9_opus.webm", "h264_mp3.mkv", "tono.wav"):
         j = subprocess.run(
             ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", f],

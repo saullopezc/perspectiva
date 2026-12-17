@@ -4,7 +4,7 @@
 // Author: Saul López
 // Date:   2026-11-13
 // Modified By:   Saul López
-// Modified Date: 2026-12-14
+// Modified Date: 2026-12-17
 // -----------------------------------------------------------------------------
 "use strict";
 window.RP = window.RP || {};
@@ -52,11 +52,26 @@ RP.irA = async (video, t) => {
 // Indice del fotograma que se ve en el instante t. Vale para los dos significados de mediaTime:
 // Chromium da el pts del fotograma (a veces redondeado al ms: 0.133 -> 3.99 fotogramas) y Firefox
 // el instante buscado (p. ej. el centro, 4.5). floor con 0.05 de holgura acierta en ambos.
-RP.indiceFotograma = (t, fps) => Math.floor(t * fps + 0.05);
-// Paso de +-n fotogramas: al CENTRO del fotograma destino (nunca a su frontera)
-RP.pasoFotograma = (video, n, fps) => {
-  const k = RP.indiceFotograma(RP.ptsPresentado ?? video.currentTime, fps);
-  return RP.irA(video, (k + n + 0.5) / fps);
+// Con `tiempos` (instante de cada fotograma, del contenedor) es exacto aunque los fps sean variables;
+// sin ellos se supone un ritmo constante de `fps`.
+RP.indiceFotograma = (t, fps, tiempos) => {
+  if (!tiempos?.length) return Math.floor(t * fps + 0.05);
+  const n = tiempos.length, x = t + 0.05 * (n > 1 ? (tiempos[n - 1] - tiempos[0]) / (n - 1) : 1 / fps);
+  let lo = 0, hi = n - 1; // ultimo k con tiempos[k] <= x
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (tiempos[m] <= x) lo = m; else hi = m - 1; }
+  return lo;
+};
+// Instante en el CENTRO del fotograma k (nunca en su frontera)
+RP.centroFotograma = (k, fps, tiempos) => {
+  if (!tiempos?.length) return (k + 0.5) / fps;
+  k = Math.max(0, Math.min(tiempos.length - 1, k));
+  const sig = tiempos[k + 1] ?? tiempos[k] + (k ? tiempos[k] - tiempos[k - 1] : 1 / fps);
+  return (tiempos[k] + sig) / 2;
+};
+// Paso de +-n fotogramas: al centro del fotograma destino
+RP.pasoFotograma = (video, n, fps, tiempos) => {
+  const k = RP.indiceFotograma(RP.ptsPresentado ?? video.currentTime, fps, tiempos);
+  return RP.irA(video, RP.centroFotograma(k + n, fps, tiempos));
 };
 
 RP.capturar = async (video, t) => {
