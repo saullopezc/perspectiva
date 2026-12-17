@@ -9,6 +9,8 @@
 #       DIR_MUESTRAS: DIR_BASE/muestras de tests/web/generar_insumos.py (vfr.mp4)
 # Author: Saul López
 # Date:   2026-12-17
+# Modified By: Saul López
+# Modified Date: 2026-12-17
 # -----------------------------------------------------------------------------
 import os
 import subprocess
@@ -85,35 +87,50 @@ def main(dir_muestras):
             pg.input_value("#fps"),
         )
 
-        # paso de +1 fotograma desde el primero: cada pulsacion avanza exactamente uno, sin repetir ni saltar fotogramas
-        n = 12
-        paso = pg.evaluate(
-            """async ([t0, n]) => { const r = []; video.pause(); await RP.irA(video, t0);
-              const marca = async () => r.push({ fot: +document.getElementById('fotVideo').textContent.split(' ')[1],
+        # paso de +-1 fotograma por TODO el video: cada pulsacion de > avanza exactamente uno desde el 0 hasta el
+        # ultimo, y cada pulsacion de < retrocede uno hasta el 0, sin repetir ni saltar fotogramas
+        n = len(pts) - 1
+        recorrido = pg.evaluate(
+            """async ([t0, n]) => { const r = { sig: [], ant: [] }; video.pause(); await RP.irA(video, t0);
+              const marca = async (l) => l.push({ fot: +document.getElementById('fotVideo').textContent.split(' ')[1],
                 pts: RP.ptsPresentado, sha: (await RP.capturar(video, null)).sha256Pixeles });
-              await marca(); for (let k = 0; k < n; k++) { await document.getElementById('btnFotSig').onclick(); await marca(); }
+              await marca(r.sig); for (let k = 0; k < n; k++) { await document.getElementById('btnFotSig').onclick(); await marca(r.sig); }
+              for (let k = 0; k < n; k++) { await document.getElementById('btnFotAnt').onclick(); await marca(r.ant); }
               return r; }""",
             [centro[0], n],
         )
+        paso, atras = recorrido["sig"], recorrido["ant"]
         caso(
             "paso",
-            f"+1 fotograma x{n}: el indicador va de 0 a {n} de uno en uno",
+            f"> x{n}: el indicador va de 0 a {n} (todos los fotogramas) de uno en uno",
             [x["fot"] for x in paso] == list(range(n + 1)),
             [x["fot"] for x in paso],
         )
         caso(
             "paso",
-            f"control: los {n + 1} fotogramas visitados son distintos (pixeles)",
+            f"control: los {n + 1} fotogramas visitados con > son distintos (pixeles)",
             len({x["sha"] for x in paso}) == n + 1,
             len({x["sha"] for x in paso}),
         )
-        ref = pg.evaluate(
-            """async (ts) => { const r = []; for (const t of ts) { await RP.irA(video, t); r.push((await RP.capturar(video, null)).sha256Pixeles); } return r; }""",
-            centro[: n + 1],
+        caso(
+            "paso",
+            f"< x{n}: el indicador vuelve de {n - 1} a 0 de uno en uno",
+            [x["fot"] for x in atras] == list(range(n - 1, -1, -1)),
+            [x["fot"] for x in atras],
         )
         caso(
             "paso",
-            "cada paso presenta el fotograma k de ffprobe (mismos pixeles que buscar el centro de k)",
+            "con < cada fotograma presenta los mismos pixeles que con > (no repite ni salta)",
+            [x["sha"] for x in atras] == [x["sha"] for x in paso[n - 1 :: -1]],
+            sum(a["sha"] != b["sha"] for a, b in zip(atras, paso[n - 1 :: -1])),
+        )
+        ref = pg.evaluate(
+            """async (ts) => { const r = []; for (const t of ts) { await RP.irA(video, t); r.push((await RP.capturar(video, null)).sha256Pixeles); } return r; }""",
+            centro[:n] + [pts[n] + 1e-3],
+        )
+        caso(
+            "paso",
+            "cada paso presenta el fotograma k de ffprobe (mismos pixeles que buscar el instante de k)",
             [x["sha"] for x in paso] == ref,
             sum(a["sha"] != b for a, b in zip(paso, ref)),
         )
@@ -121,7 +138,7 @@ def main(dir_muestras):
             err = max(abs(x["pts"] - pts[k]) for k, x in enumerate(paso) if x["pts"] is not None)
             caso(
                 "paso",
-                "el pts que presenta el navegador es el de ffprobe para ese numero",
+                "el pts que presenta el navegador es el de ffprobe para ese numero (todos los fotogramas)",
                 err < 2e-3,
                 f"error max {err * 1000:.2f} ms",
             )
