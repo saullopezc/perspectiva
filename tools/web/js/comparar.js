@@ -6,7 +6,7 @@
 // Author: Saul López
 // Date:   2026-11-15
 // Modified By:   Saul López
-// Modified Date: 2026-12-14
+// Modified Date: 2026-12-17
 // -----------------------------------------------------------------------------
 "use strict";
 
@@ -30,8 +30,8 @@ function etiquetasDeg() {
 }
 
 // Todo lo necesario para comparar en la imagen original, con la geometria y la region fijadas por `params0`
-function contextoSintesis(txtRegion, params0) {
-  const F = F0(), E = esquinas(F), P = parametros();
+function contextoSintesis(txtRegion, params0, F = F0()) {
+  const E = esquinas(F), P = parametros();
   if (!F || E.length !== 4) throw new Error("marca primero la geometria");
   if (P.rot90 || P.giroFino || P.espejo || P.espejoV) throw new Error("pon rotacion y espejos a 0 para comparar (la comparacion usa la homografia directa)");
   const [w, h] = dimsSalida(F, P, E), m = P.margenPct / 100;
@@ -57,7 +57,11 @@ function contextoSintesis(txtRegion, params0) {
   const Hc = RP.componerH(Hinv, [f, 0, x0, 0, f, y0, 0, 0, 1]); // bloque (i, j) -> salida
   const dentro = (u, v, r) => u >= r.x0 && u <= r.x1 && v >= r.y0 && v <= r.y1, salida = [];
   for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) salida.push(RP.aplicarH(Hc, i + 0.5, j + 0.5));
-  const mascara = Uint32Array.from(salida.map((p, q) => (dentro(p[0], p[1], R) ? q : -1)).filter((q) => q >= 0));
+  // pixeles quemados (algun canal >= umbral): el sensor saturo y no queda forma; se excluyen de la comparacion
+  const excluir = $("sinQuemados").checked, umbral = +$("umbralQuemado").value || 250;
+  const util = excluir ? RP.bloquesUtiles(F.datos.data, F.w, x0, y0, bw, bh, f, umbral) : null;
+  const region = salida.map((p, q) => (dentro(p[0], p[1], R) ? q : -1)).filter((q) => q >= 0);
+  const mascara = Uint32Array.from(util ? region.filter((q) => util[q]) : region), quemados = region.length - mascara.length;
   // observado: gris elegido en el bloque Color (BT.601, un canal o mezcla); texto oscuro -> tinta = -gris
   const Wg = { bt601: [0.299, 0.587, 0.114], color: [0.299, 0.587, 0.114], R: [1, 0, 0], G: [0, 1, 0], B: [0, 0, 1] }[P.modoGris]
     || (() => { const s = Math.abs(P.mezclaR) + Math.abs(P.mezclaG) + Math.abs(P.mezclaB) || 1; return [P.mezclaR / s, P.mezclaG / s, P.mezclaB / s]; })();
@@ -72,7 +76,8 @@ function contextoSintesis(txtRegion, params0) {
   // tope fisico del desenfoque: por encima de ~0.35 del alto del texto (px de la imagen) el texto seria una mancha y la
   // sigma deja de ser identificable (se confunde con bordes vecinos, p. ej. el de la franja azul)
   const sigmaMax = Math.max(0.5, 0.35 * alto * pxPorSalida);
-  return { w, h, k, H, Hinv, Hc, f, m: mSub, x0, y0, bw, bh, mascara, obs, salida, pxPorSalida, region: R, sigmaMax };
+  return { w, h, k, H, Hinv, Hc, f, m: mSub, x0, y0, bw, bh, mascara, obs, salida, pxPorSalida, region: R, sigmaMax, F, Wg, signo,
+    util, umbral, quemados, enRegion: region.length, mascaraRegion: Uint32Array.from(region) };
 }
 
 // UN lienzo para todas las evaluaciones de la pagina (miles por comparacion), para lecturas frecuentes (en CPU)
@@ -92,11 +97,16 @@ function puntuar(ctx, txt, params, modelo, porCaracter = false) {
   const mod = RP.degradar(RP.integrarEnImagen(tinta, lienzo.width, lienzo.height, ctx.k, ctx.Hc, 0, 0, ctx.bw, ctx.bh, ctx.m), ctx.bw, ctx.bh, modeloBloques, ctx.x0, ctx.y0);
   const r = { txt, ncc: RP.ncc(mod, ctx.obs, ctx.mascara) };
   if (porCaracter) {
+    // por caracter: sus pixeles utiles (n) y los que tiene en la imagen quemados o no (nTotal)
+    const enCaja = (lista, cx) => Uint32Array.from([...lista].filter((q) => { const [u, v] = ctx.salida[q]; return u >= cx.x0 && u <= cx.x1 && v >= cx.y0 && v <= cx.y1; }));
     r.chars = cajas.filter((c) => c.c.trim()).map((c) => {
-      const cx = { x0: c.x0 / ctx.k, x1: c.x1 / ctx.k, y0: c.y0 / ctx.k, y1: c.y1 / ctx.k };
-      const sub = Uint32Array.from([...ctx.mascara].filter((q) => { const [u, v] = ctx.salida[q]; return u >= cx.x0 && u <= cx.x1 && v >= cx.y0 && v <= cx.y1; }));
-      return { c: c.c, ncc: sub.length > 3 ? RP.ncc(mod, ctx.obs, sub) : null };
+      const cx = { x0: c.x0 / ctx.k, x1: c.x1 / ctx.k, y0: c.y0 / ctx.k, y1: c.y1 / ctx.k }, sub = enCaja(ctx.mascara, cx);
+      // area: pixeles (o bloques) que ocupa la caja del caracter en la imagen, este o no dentro de ella
+      const P4 = [[cx.x0, cx.y0], [cx.x1, cx.y0], [cx.x1, cx.y1], [cx.x0, cx.y1]].map(([u, v]) => RP.aplicarH(ctx.H, u, v));
+      const area = Math.abs(P4.reduce((s, p, i) => { const q = P4[(i + 1) % 4]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 / (ctx.f * ctx.f);
+      return { c: c.c, ncc: sub.length > 3 ? RP.ncc(mod, ctx.obs, sub) : null, n: sub.length, nTotal: enCaja(ctx.mascaraRegion, cx).length, area, caja: cx };
     });
+    r.mod = mod;
   }
   return r;
 }
@@ -127,6 +137,9 @@ function ajustarPlantilla(txt, params, modelo, ctx, fijarDeg, soloEncaje = false
   return { params: r.x, modelo: modeloFinal, ncc: r.valor, evaluaciones: r.evaluaciones };
 }
 
+const textoQuemados = (ctx) => (ctx.util ? ` · ${ctx.quemados} de ${ctx.enRegion} px quemados (>= ${ctx.umbral}) excluidos` : " · pixeles quemados incluidos");
+const datosQuemados = (ctx) => ({ excluir: !!ctx.util, umbral: ctx.umbral, excluidos: ctx.quemados, enRegion: ctx.enRegion });
+
 const conEspacioTras = () => /^(CC|CD|MI|TC|[A-Z]) \S/.test($("plantilla").value.toUpperCase().trim());
 const formaRender = (c) => (conEspacioTras() ? c.replace(/^(CC|CD|MI|TC|[A-Z])/, "$1 ") : c);
 
@@ -140,6 +153,7 @@ $("btnAjustar").onclick = () => {
     $("infoComparar").textContent = `ajuste a «${txt}»: NCC ${r.ncc.toFixed(3)} · ${r.evaluaciones} evaluaciones · ${(performance.now() - t0).toFixed(0)} ms · `
       + `${ctx.bw}x${ctx.bh} ${ctx.f > 1 ? `bloques de ${ctx.f}x${ctx.f} px` : "px"} de la imagen (${(1 / ctx.pxPorSalida).toFixed(2)} px de salida por px de imagen)`
       + (!$("degFijar").checked && r.modelo.tipo === "gauss" && r.modelo.sigma >= ctx.sigmaMax - 0.01 ? ` — sigma en el tope (${ctx.sigmaMax.toFixed(2)}): no identificable con este texto, no la fijes` : "")
+      + textoQuemados(ctx)
       + (r.ncc < 0.5 ? " — encaje pobre: acerca la plantilla a mano, revisa fuente, polaridad o canal" : "");
     procesar();
   } catch (err) { $("infoComparar").textContent = "no se puede ajustar: " + err.message; }
@@ -162,12 +176,12 @@ $("btnComparar").onclick = () => {
       return { ...puntuar(ctx, formaRender(x.txt), a.params, modelo, true), txt: x.txt, params: a.params };
     });
     r = RP.ordenarRanking([...top, ...r.slice(top.length)]);
-    ultimoRanking = { candidatas: cands.length, truncado, modelo, top: r.slice(0, 20).map((x) => ({ txt: x.txt, ncc: +x.ncc.toFixed(4), delta: +x.delta.toFixed(4), chars: x.chars })) };
+    ultimoRanking = { candidatas: cands.length, truncado, modelo, quemados: datosQuemados(ctx), top: r.slice(0, 20).map((x) => ({ txt: x.txt, ncc: +x.ncc.toFixed(4), delta: +x.delta.toFixed(4), chars: x.chars })) };
     mostrarRanking(r.slice(0, 20));
     const margen = r.length > 1 ? -r[1].delta : null;
     $("infoComparar").textContent = `${cands.length} candidatas${truncado ? " (truncadas a 5000)" : ""} · ${(performance.now() - t0).toFixed(0)} ms · `
       + (margen === null ? "" : margen < 0.01 ? `EMPATE PRACTICO (margen ${margen.toFixed(4)}): los pixeles no distinguen entre las primeras` : `margen sobre la 2.a: ${margen.toFixed(4)}`)
-      + " · ordena hipotesis segun los pixeles; no prueba por si sola que la primera sea la real";
+      + textoQuemados(ctx) + " · ordena hipotesis segun los pixeles; no prueba por si sola que la primera sea la real";
   } catch (err) { $("infoComparar").textContent = "no se puede comparar: " + err.message; }
 };
 

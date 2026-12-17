@@ -181,6 +181,31 @@ carácter, con márgenes de 0,013 a 0,020; con desenfoque fuerte, empate.
 Si el desenfoque calibrado llega a su tope, el aviso indica que no es identificable con ese texto: no fijarlo. En
 imágenes nítidas y grandes la comparación trabaja por bloques para no bloquear la página (lo indica el texto informativo).
 
+**Píxeles quemados.** Con *excluir píxeles quemados* (activado por defecto), un píxel con algún canal en el *umbral*
+(250) o por encima no entra en la comparación: el sensor saturó y ahí no queda forma. Contarlo restaría parecido a
+todas las candidatas según cuánta tinta tengan en la zona quemada, no según los píxeles que sí se ven. El texto
+informativo dice cuántos se excluyeron. Medido sobre una placa sintética con la mitad superior del texto quemada: sin
+excluirlos, la letra real caía al 2.º, 3.º o 6.º puesto en 4 de 7 posiciones; excluyéndolos, primera en las 7.
+
+**Analizar por carácter.** Con el texto aproximado en la plantilla, prueba cada posición por separado, solo con los
+píxeles útiles de ese carácter, en el fotograma actual y en los del mismo vídeo que tienen geometría (hasta 24, los
+más cercanos). Cada fotograma ajusta su propio encaje fino.
+
+- **Candidatas por posición:** las del formato GT (prefijo, dígitos, consonantes) o, si la 1.ª línea de candidatas es
+  un patrón de la misma longitud (`P[38]3[08]?[KX]N`), las de ese patrón.
+- **Sin datos:** un carácter que en un fotograma queda fuera de la imagen o con menos del 25 % de su área útil no cuenta
+  en ese fotograma (celda atenuada). Un clic en la celda de un fotograma lo excluye para ese carácter (por ejemplo, si
+  otro vehículo lo tapa) y otro clic lo devuelve.
+- **Resultado por posición:** candidatas ordenadas por NCC media, margen sobre la segunda (*EMPATE* si es menor de
+  0,01) y votos: en cuántos fotogramas queda primera (`4/6`). **No es una probabilidad**: ordena hipótesis.
+- **Vista:** por posición, los píxeles de cada fotograma (rojo = quemado; rayado = fuera de la imagen), su media, y las
+  cinco primeras candidatas con su glifo limpio en la fuente de la plantilla superpuesto en color a los píxeles, y la
+  misma candidata degradada como la foto.
+
+Límite medido: con solo la mitad inferior de un carácter, formas que solo se distinguen arriba (0, 6 y 8; P y F) quedan
+en empate, también cuando la lectura se conoce. La tipografía de la plantilla importa: una fuente propia se carga con
+*cargar una TTF/OTF/WOFF* en la plantilla (§5.6).
+
 ### 5.8 Apilado de fotogramas
 
 - **Seguir puntos desde la actual**: busca los puntos marcados en los demás fotogramas del mismo tamaño (correlación
@@ -202,6 +227,13 @@ imágenes nítidas y grandes la comparación trabaja por bloques para no bloquea
   objeto se mueve más y no se encuentra, se reintenta solo con la búsqueda máxima (60 px), y el aviso lo dice. Un
   fotograma donde no se encuentra el objeto **conserva su geometría** (vacía o la marcada a mano): no se apila ni recibe
   esquinas estimadas. La pila de un rango se rectifica con los ajustes del fotograma de partida.
+
+**Medir la zona en los fotogramas** calcula, dentro de las esquinas de cada fotograma del mismo vídeo, la nitidez
+(varianza del laplaciano, sin contar píxeles quemados) y el porcentaje de la zona quemada (umbral de §5.7). **Ir al
+mejor fotograma** lleva al más nítido entre los que tienen como mucho un 20 % quemado; si ninguno, al menos quemado.
+La nitidez sola no basta: un fotograma quemado o con mucho ruido puede medir más nítido que el que se lee (medido en
+un vídeo real: el fotograma que se ve al detenerlo tenía el 98 % de la placa quemado). Un clic en una fila lleva a
+ese fotograma.
 
 ### 5.9 Integridad de la imagen (indicios)
 

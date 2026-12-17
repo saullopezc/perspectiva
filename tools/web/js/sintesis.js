@@ -10,7 +10,7 @@
 // Author: Saul López
 // Date:   2026-11-15
 // Modified By:   Saul López
-// Modified Date: 2026-11-19
+// Modified Date: 2026-12-17
 // -----------------------------------------------------------------------------
 "use strict";
 window.RP = window.RP || {};
@@ -22,17 +22,32 @@ RP.GT_CONSONANTES = "BCDFGHJKLMNPQRSTVWXYZ";
 const DIGITOS = "0123456789", ALFANUM = DIGITOS + "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const tokens = (p) => { const t = []; for (let i = 0; i < p.length; i++) { if (p[i] === "[") { const j = p.indexOf("]", i); t.push(p.slice(i + 1, j < 0 ? p.length : j).split("")); i = j < 0 ? p.length : j; } else t.push(p[i]); } return t; };
 
-// Expande un patron en candidatos. Devuelve { lista, total, truncado }.
-RP.expandirPatron = (patron, max = 5000) => {
+// Opciones de cada posicion de un patron: un array de caracteres por posicion
+RP.opcionesPatron = (patron) => {
   const t = tokens(RP.normalizarTexto(patron).replace(/[^A-Z0-9?[\]]/g, ""));
   const pre2 = t.length === 8 && typeof t[0] === "string" && typeof t[1] === "string" && /^(CC|CD|MI|TC)$/.test(t[0] + t[1]);
   const gt = t.length === 7 || pre2, np = pre2 ? 2 : 1;
-  const opciones = t.map((x, i) => {
+  return t.map((x, i) => {
     if (Array.isArray(x)) return x;
     if (x !== "?") return [x];
     if (!gt) return ALFANUM.split("");
     return i < np ? RP.GT_PREFIJOS1 : i < np + 3 ? DIGITOS.split("") : RP.GT_CONSONANTES.split("");
   });
+};
+
+// Candidatas por posicion para analizar caracter a caracter: las del patron si tiene la longitud del texto base;
+// si no, las del formato GT para cada posicion (los prefijos de dos letras se conservan tal cual)
+RP.opcionesPorPosicion = (base, patron = "") => {
+  const b = RP.normalizarTexto(base).replace(/[^A-Z0-9]/g, "");
+  const op = patron ? RP.opcionesPatron(patron) : [];
+  if (op.length === b.length && b.length) return op;
+  const pre2 = b.length === 8 && /^(CC|CD|MI|TC)/.test(b);
+  return RP.opcionesPatron(pre2 ? b.slice(0, 2) + "?".repeat(6) : "?".repeat(b.length));
+};
+
+// Expande un patron en candidatos. Devuelve { lista, total, truncado }.
+RP.expandirPatron = (patron, max = 5000) => {
+  const opciones = RP.opcionesPatron(patron);
   const total = opciones.reduce((s, o) => s * o.length, 1), lista = [];
   const rec = (i, acc) => { if (lista.length >= max) return; if (i === opciones.length) { lista.push(acc); return; } for (const c of opciones[i]) rec(i + 1, acc + c); };
   rec(0, "");
@@ -81,6 +96,40 @@ RP.ncc = (a, b, mascara = null) => {
   for (let q = 0; q < L; q++) { const i = idx(q), u = a[i] - ma, v = b[i] - mb; ab += u * v; aa += u * u; bb += v * v; }
   return aa > 1e-12 && bb > 1e-12 ? ab / Math.sqrt(aa * bb) : 0;
 };
+
+// ---------------------------------------------------------------- pixeles quemados
+// Bloques f x f del rectangulo [x0, x0+bw*f) x [y0, y0+bh*f) de una imagen RGBA de ancho W que se pueden usar:
+// 0 si mas de la mitad de sus pixeles tienen algun canal >= umbral (quemados: el sensor saturo y no queda forma).
+RP.bloquesUtiles = (d, W, x0, y0, bw, bh, f, umbral) => {
+  const util = new Uint8Array(bw * bh);
+  for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+    let q = 0;
+    for (let b = 0; b < f; b++) for (let a = 0; a < f; a++) {
+      const o = ((y0 + j * f + b) * W + x0 + i * f + a) * 4;
+      if (d[o] >= umbral || d[o + 1] >= umbral || d[o + 2] >= umbral) q++;
+    }
+    util[j * bw + i] = 2 * q > f * f ? 0 : 1;
+  }
+  return util;
+};
+
+// ---------------------------------------------------------------- por caracter, varios fotogramas
+// porPosicion[i] = una entrada por fotograma: null (sin datos en esa posicion) o { candidata: ncc }.
+// Devuelve por posicion: fotogramas con datos, candidatas por NCC media con sus votos (fotogramas en que
+// quedan primeras), margen con la segunda y empate (< 0.01). No es una probabilidad: ordena hipotesis.
+RP.agregarPorCaracter = (porPosicion) => porPosicion.map((fots) => {
+  const validos = fots.filter(Boolean);
+  if (!validos.length) return { conDatos: 0, total: fots.length, ranking: [], margen: null, empate: false };
+  const suma = {}, votos = {};
+  for (const f of validos) {
+    let mejor = null;
+    for (const [c, v] of Object.entries(f)) { if (v === null) continue; suma[c] = (suma[c] || 0) + v; if (!mejor || v > f[mejor]) mejor = c; }
+    if (mejor) votos[mejor] = (votos[mejor] || 0) + 1;
+  }
+  const ranking = Object.keys(suma).map((c) => ({ c, ncc: suma[c] / validos.length, votos: votos[c] || 0 })).sort((a, b) => b.ncc - a.ncc);
+  const margen = ranking.length > 1 ? ranking[0].ncc - ranking[1].ncc : null;
+  return { conDatos: validos.length, total: fots.length, ranking, margen, empate: margen !== null && margen < 0.01 };
+});
 
 // ---------------------------------------------------------------- busqueda local
 // Maximiza f(x) por coordenadas: prueba x[k] +- paso[k], acepta mejoras y reduce los pasos a la mitad
