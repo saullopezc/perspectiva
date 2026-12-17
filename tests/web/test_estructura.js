@@ -6,6 +6,8 @@
 // Uso: node tests/web/test_estructura.js DIR_BASE/estructura   (tests/web/generar_insumos.py)
 // Author: Saul López
 // Date:   2026-11-19
+// Modified By: Saul López
+// Modified Date: 2026-12-17
 // -----------------------------------------------------------------------------
 "use strict";
 const fs = require("fs"), path = require("path");
@@ -37,6 +39,25 @@ for (const n of ["h264_aac.mp4", "h264_rot90.mp4", "hevc_aac.mp4"]) {
   ok(((p.rotacion || 0) - rotFf) % 360 === 0, `${n}: rotacion ${p.rotacion || 0}° = ffprobe ${rotFf}°`);
   if (a) ok(q.aac && q.aac.frecuencia === +a.sample_rate && q.aac.canales === a.channels && q.aac.tipo === "AAC " + a.profile,
     `${n}: audio ${q.aac && q.aac.tipo} ${q.aac && q.aac.frecuencia} Hz ${q.aac && q.aac.canales} canales = ffprobe AAC ${a.profile} ${a.sample_rate} ${a.channels}`);
+}
+// ---- MP4: instante de cada fotograma (stts + ctts + elst) frente a los pts que da ffprobe; con fps variables el
+// numero de fotograma sale de ahi
+require("../../tools/web/js/metadatos.js");
+require("../../tools/web/js/metadatos_video.js");
+require("../../tools/web/js/video.js");
+for (const n of ["h264_aac.mp4", "hevc_aac.mp4", "vfr_h264.mp4"]) {
+  const v = RP.metadatosIso(leer(n), []), T = v.tiempos;
+  const ff = fs.readFileSync(path.join(D, n + ".pts.txt"), "utf8").trim().split("\n").map(parseFloat).sort((a, b) => a - b);
+  const err = T && T.length === ff.length ? Math.max(...ff.map((t, i) => Math.abs(T[i] - t))) : Infinity;
+  ok(err < 1e-6, `${n}: instante de ${T ? T.length : 0} fotogramas = ffprobe ${ff.length} (error max ${(err * 1e3).toFixed(4)} ms)`);
+  const malos = ff.filter((t, i) => RP.indiceFotograma(t, v.fps, T) !== i || RP.indiceFotograma(RP.centroFotograma(i, v.fps, T), v.fps, T) !== i).length;
+  ok(malos === 0, `${n}: el indice de cada fotograma, por su instante y por su centro, es el suyo (${malos} errores)`);
+}
+{ const u8 = leer("vfr_h264.mp4"), v = RP.metadatosIso(u8, []);
+  ok(v.constante === false, `vfr_h264.mp4: los fps se declaran variables (${v.fps.toFixed(3)} de media)`);
+  const ff = fs.readFileSync(path.join(D, "vfr_h264.mp4.pts.txt"), "utf8").trim().split("\n").map(parseFloat).sort((a, b) => a - b);
+  const aRitmo = ff.filter((t, i) => Math.floor(t * v.fps + 0.05) !== i).length;
+  ok(aRitmo > ff.length / 4, `vfr_h264.mp4: control, suponer ritmo constante da otro numero en ${aRitmo} de ${ff.length} fotogramas`);
 }
 // ---- Matroska / WebM
 for (const n of ["vp9_opus.webm", "h264_mp3.mkv"]) {

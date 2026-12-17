@@ -5,7 +5,7 @@
 // Author: Saul López
 // Date:   2026-11-13
 // Modified By: Saul López
-// Modified Date: 2026-12-14
+// Modified Date: 2026-12-17
 // -----------------------------------------------------------------------------
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -210,19 +210,21 @@ function activarVideo(k) {
   const v = videos[k]; $("bloqueVideo").hidden = false; $("bloqueVideo").open = true; video.src = v.url;
   if (window.RP && RP.mostrarPanel) RP.mostrarPanel("bloqueVideo"); // el panel a la vista, en el bloque Video (interfaz.js)
   mostrarArchivo(v.archivo); actualizarHerramientas();
-  // fps declarados por el contenedor: se aplican solo si son constantes (con VFR, solo se informan)
+  // fps declarados por el contenedor. Constantes: se aplican. Variables: con la tabla de tiempos del contenedor (MP4/MOV)
+  // el numero de fotograma sale de ella y el campo fps muestra la media; sin tabla (WebM), solo se informan
   const c = v.archivo.meta.video;
-  $("fpsContenedor").textContent = c ? `contenedor: ${c.fps.toFixed(3)} fps ${c.constante ? "(constante, aplicado)" : "(VARIABLE: no se aplica)"}${c.fotogramas ? ` · ${c.fotogramas} fotogramas` : ""}` : "contenedor: sin fps declarados";
-  if (c && c.constante) $("fps").value = +c.fps.toFixed(3);
+  $("fpsContenedor").textContent = c ? `contenedor: ${c.fps.toFixed(3)} fps ${c.constante ? "(constante, aplicado)" : c.tiempos ? "(VARIABLE: media; el numero de fotograma sale de la tabla de tiempos del contenedor)" : "(VARIABLE: no se aplica)"}${c.fotogramas ? ` · ${c.fotogramas} fotogramas` : ""}` : "contenedor: sin fps declarados";
+  if (c && (c.constante || c.tiempos)) $("fps").value = +c.fps.toFixed(3);
   video.onloadedmetadata = () => { $("rHasta").value = Math.min(video.duration, 1).toFixed(2); };
 }
 const vActual = () => videos[+$("selVideo").value];
 $("selVideo").onchange = () => activarVideo(+$("selVideo").value);
 // indicador de fotograma: preciso por fotograma si el navegador da requestVideoFrameCallback
 const fpsV = () => Math.max(1, +$("fps").value);
-const nFot = (t) => RP.indiceFotograma(t, fpsV()); // ver video.js: vale con pts (Chromium) o instante (Firefox)
+const tiemposV = () => vActual()?.archivo.meta.video?.tiempos; // instante de cada fotograma (MP4/MOV), o nada
+const nFot = (t) => RP.indiceFotograma(t, fpsV(), tiemposV()); // ver video.js: vale con pts (Chromium) o instante (Firefox)
 function mostrarT(t = RP.ptsPresentado ?? video.currentTime) {
-  const tot = Math.round((video.duration || 0) * fpsV());
+  const tot = tiemposV()?.length ?? Math.round((video.duration || 0) * fpsV());
   $("tVideo").textContent = `fot. ${nFot(t)} · t ${t.toFixed(3)} s`;
   $("fotVideo").textContent = `fotograma ${nFot(t)} / ${tot}`;
 }
@@ -252,17 +254,18 @@ $("btnRangoAqui").onclick = async () => {
   const ref = F0(), n0 = fuentes.length;
   const paso = Math.max(1, +$("rPaso").value), n = Math.max(1, +$("nRango").value);
   for (let k = 0; k < n; k++) {
-    if (k) { await RP.pasoFotograma(video, paso, fpsV()); if (video.currentTime >= video.duration - 1e-3) break; }
+    if (k) { await RP.pasoFotograma(video, paso, fpsV(), tiemposV()); if (video.currentTime >= video.duration - 1e-3) break; }
     $("ocupado").textContent = `capturando ${k + 1}/${n} (fot. ${nFot(RP.ptsPresentado ?? video.currentTime)})…`; await capturarEn(null);
   }
   $("ocupado").textContent = ""; mostrarT(); trasRango(ref, fuentes.slice(n0));
 };
-$("btnFotAnt").onclick = async () => { video.pause(); await RP.pasoFotograma(video, -1, fpsV()); mostrarT(); };
-$("btnFotSig").onclick = async () => { video.pause(); await RP.pasoFotograma(video, 1, fpsV()); mostrarT(); };
+$("btnFotAnt").onclick = async () => { video.pause(); await RP.pasoFotograma(video, -1, fpsV(), tiemposV()); mostrarT(); };
+$("btnFotSig").onclick = async () => { video.pause(); await RP.pasoFotograma(video, 1, fpsV(), tiemposV()); mostrarT(); };
 async function capturarEn(t) {
-  const v = vActual(), cap = await RP.capturar(video, t);
+  const v = vActual(), cap = await RP.capturar(video, t), cont = v.archivo.meta.video;
   agregarFuente({ tipo: "fotograma", nombre: `${v.nombre}@fot${nFot(cap.t)}_${cap.t.toFixed(3)}s`, sha256: cap.sha256Pixeles,
-    origen: { video: v.nombre, sha256Video: v.sha256, t: cap.t, pts: cap.pts, tSolicitado: cap.tSolicitado, fotograma: nFot(cap.t), fps: fpsV() },
+    origen: { video: v.nombre, sha256Video: v.sha256, t: cap.t, pts: cap.pts, tSolicitado: cap.tSolicitado, fotograma: nFot(cap.t), fps: fpsV(),
+      fpsVariable: cont ? !cont.constante : null, fotogramaSegun: tiemposV() ? "tabla de tiempos del contenedor" : "fps" },
     w: cap.canvas.width, h: cap.canvas.height,
     img: cap.canvas, datos: cap.datos, analisis: v.analisis, archivo: v.archivo });
 }
@@ -270,8 +273,10 @@ $("btnCapturar").onclick = async () => { video.pause(); const ref = F0(); await 
 $("btnRango").onclick = async () => {
   video.pause();
   const ref = F0(), n0 = fuentes.length;
-  const fps = +$("fps").value, paso = Math.max(1, +$("rPaso").value) / fps, t1 = +$("rHasta").value;
-  for (let t = +$("rDesde").value; t <= t1 + 1e-6; t += paso) { $("ocupado").textContent = `capturando t=${t.toFixed(3)}…`; await capturarEn(t); }
+  const fps = +$("fps").value, n = Math.max(1, +$("rPaso").value), t1 = +$("rHasta").value, T = tiemposV();
+  if (T) { // fps variables: se recorren los fotogramas de la tabla, cada uno en su centro
+    for (let k = nFot(+$("rDesde").value); k < T.length && T[k] <= t1 + 1e-6; k += n) { $("ocupado").textContent = `capturando fot. ${k}…`; await capturarEn(RP.centroFotograma(k, fps, T)); }
+  } else for (let t = +$("rDesde").value; t <= t1 + 1e-6; t += n / fps) { $("ocupado").textContent = `capturando t=${t.toFixed(3)}…`; await capturarEn(t); }
   $("ocupado").textContent = ""; trasRango(ref, fuentes.slice(n0));
 };
 

@@ -2,9 +2,12 @@
 // metadatos_video.js — Metadatos de contenedores de video: ISO-BMFF (MP4/MOV/3GP:
 // ftyp, mvhd, tkhd, mdhd, hdlr, stsd, stts, udta, keys/ilst con ubicacion ISO 6709)
 // y Matroska/WebM (EBML: Info, Tracks, Tags). Devuelven, ademas de las filas, los fps
-// declarados por el contenedor para la captura de fotogramas.
+// declarados por el contenedor para la captura de fotogramas y, en MP4/MOV, el instante de
+// cada fotograma (stts/ctts/elst): con fps variables el numero de fotograma sale de ahi.
 // Author: Saul López
 // Date:   2026-11-15
+// Modified By: Saul López
+// Modified Date: 2026-12-17
 // -----------------------------------------------------------------------------
 "use strict";
 window.RP = window.RP || {};
@@ -16,7 +19,7 @@ const CONTENEDORES = new Set(["moov", "trak", "mdia", "minf", "stbl", "udta", "e
 // ============================================================ ISO-BMFF
 RP.metadatosIso = (u8, filas) => {
   const { latin1, utf8, corta } = RP.mdTexto, dv = new DataView(u8.buffer, u8.byteOffset);
-  const pistas = []; let pista = null, claves = [], orden = [];
+  const pistas = []; let pista = null, claves = [], orden = [], tsMovie = 0;
   const u64 = (i) => dv.getUint32(i) * 4294967296 + dv.getUint32(i + 4);
   const caja = (a, b, ruta) => {
     for (let i = a, n = 0; i + 8 <= b && n < 5000; n++) {
@@ -31,6 +34,7 @@ RP.metadatosIso = (u8, filas) => {
         const v = u8[d], o = d + 4, [cre, mod, ts, dur] = v ? [u64(o), u64(o + 8), dv.getUint32(o + 16), u64(o + 20)] : [dv.getUint32(o), dv.getUint32(o + 4), dv.getUint32(o + 8), dv.getUint32(o + 12)];
         filas.push(["MP4", "creacion (mvhd, UTC)", cre ? segundosAFecha(cre, EPOCA_1904) : "0 (sin fecha)"]);
         filas.push(["MP4", "modificacion (mvhd, UTC)", mod ? segundosAFecha(mod, EPOCA_1904) : "0 (sin fecha)"]);
+        tsMovie = ts;
         filas.push(["MP4", "duracion", ts ? `${(dur / ts).toFixed(3)} s (escala ${ts})` : "?"]);
       } else if (nom === "tkhd") { pista = { id: dv.getUint32(d + (u8[d] ? 20 : 12)), w: dv.getUint32(fin - 8) / 65536, h: dv.getUint32(fin - 4) / 65536 }; pistas.push(pista); }
       else if (nom === "mdhd" && pista) {
@@ -39,9 +43,19 @@ RP.metadatosIso = (u8, filas) => {
       } else if (nom === "hdlr" && pista && ruta.endsWith("mdia")) { pista.tipo = latin1(u8, d + 8, d + 12); pista.nombre = RP.sinNulos(utf8(u8, d + 24, fin)); }
       else if (nom === "stsd" && pista) { pista.codec = latin1(u8, d + 12, d + 16); if (pista.tipo === "vide") { pista.cw = dv.getUint16(d + 8 + 32); pista.ch = dv.getUint16(d + 8 + 34); } }
       else if (nom === "stts" && pista) {
-        const n2 = dv.getUint32(d + 4); let mues = 0; const deltas = new Set();
-        for (let k = 0; k < Math.min(n2, 100000); k++) { mues += dv.getUint32(d + 8 + k * 8); deltas.add(dv.getUint32(d + 12 + k * 8)); }
+        const n2 = dv.getUint32(d + 4); let mues = 0; const deltas = new Set(); pista.stts = [];
+        for (let k = 0; k < Math.min(n2, 100000); k++) { const c = dv.getUint32(d + 8 + k * 8), dl = dv.getUint32(d + 12 + k * 8); mues += c; deltas.add(dl); pista.stts.push([c, dl]); }
         pista.muestras = mues; pista.deltas = [...deltas];
+      } else if (nom === "ctts" && pista) { // desfase de presentacion por muestra (B-frames); con signo en la practica
+        const n2 = Math.min(dv.getUint32(d + 4), (fin - d - 8) >> 3); pista.ctts = [];
+        for (let k = 0; k < n2; k++) pista.ctts.push([dv.getUint32(d + 8 + k * 8), dv.getInt32(d + 12 + k * 8)]);
+      } else if (nom === "elst" && pista) { // lista de edicion: retardo inicial (ediciones vacias) e inicio en la pista
+        const v = u8[d], n2 = dv.getUint32(d + 4), tam = v ? 20 : 12; let delay = 0, start = 0;
+        for (let k = 0, p = d + 8; k < n2 && p + tam <= fin; k++, p += tam) {
+          const seg = v ? u64(p) : dv.getUint32(p), mt = v ? dv.getInt32(p + 8) * 4294967296 + dv.getUint32(p + 12) : dv.getInt32(p + 4);
+          if (mt === -1) delay += seg; else { start = mt; break; }
+        }
+        pista.elst = { delay, start };
       } else if (nom === "keys") {
         const n2 = dv.getUint32(d + 4); claves = [];
         for (let k = 0, p = d + 8; k < n2 && p + 8 <= fin; k++) { const t = dv.getUint32(p); claves.push(latin1(u8, p + 8, p + t)); p += t; }
@@ -76,11 +90,26 @@ RP.metadatosIso = (u8, filas) => {
     if (p.tipo === "vide" && p.muestras && dur) {
       const constante = p.deltas.length === 1, f = constante ? p.ts / p.deltas[0] : p.muestras / dur;
       filas.push([`MP4 pista ${k + 1}`, "fotogramas", `${p.muestras} · ${f.toFixed(3)} fps ${constante ? "(constante)" : "(VARIABLE: media)"}`]);
-      if (!fps) fps = { fps: f, constante, fotogramas: p.muestras, fuente: "stts del contenedor" };
+      if (!fps) fps = { fps: f, constante, fotogramas: p.muestras, fuente: "stts del contenedor", tiempos: frameTimes(p, tsMovie) };
     }
   });
   return fps;
 };
+
+// Instante de presentacion (s) de cada fotograma, ordenado: dts acumulado (stts) + desfase (ctts), desde el inicio
+// de la edicion (elst), como lo presenta el navegador. Los fotogramas anteriores a la edicion no se presentan.
+function frameTimes(p, tsMovie) {
+  if (!p.stts || !p.ts) return null;
+  const out = [], ctts = p.ctts || [], start = p.elst?.start || 0, delay = p.elst && tsMovie ? p.elst.delay / tsMovie : 0;
+  let dts = 0, ci = 0, cLeft = ctts[0]?.[0] ?? 0;
+  for (const [count, delta] of p.stts) for (let k = 0; k < count && out.length < 2e6; k++) {
+    while (cLeft === 0 && ci + 1 < ctts.length) cLeft = ctts[++ci][0];
+    const off = cLeft > 0 ? ctts[ci][1] : 0; if (cLeft > 0) cLeft--;
+    const t = (dts + off - start) / p.ts + delay; if (t > -1e-6) out.push(Math.max(0, t));
+    dts += delta;
+  }
+  return out.length ? Float64Array.from(out).sort() : null;
+}
 
 // ============================================================ Matroska / WebM (EBML)
 const EBML = {

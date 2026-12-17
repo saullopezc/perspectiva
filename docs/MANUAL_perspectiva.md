@@ -2,7 +2,7 @@
 id: manual-perspectiva
 tipo: manual
 proyecto: Perspectiva (tools/web)
-actualizado: 2026-11-27
+actualizado: 2026-12-17
 estado: vigente
 version: 2.0
 clasificacion: C1
@@ -94,6 +94,10 @@ botones **＋**/**－** del lienzo y el deslizador de zoom de la salida.
 
 - Reproductor con avance de **un fotograma** (◀ / ▶), número de fotograma y tiempo exacto presentado.
 - **fps**: los del contenedor cuando los declara; también se pueden medir reproduciendo y aplicar con *usar*.
+- **fps variables** (habitual en vídeos de móvil): en MP4/MOV el número de fotograma, el paso ◀ / ▶ y los rangos salen
+  del instante de cada fotograma que guarda el contenedor, así que son exactos; el campo *fps* muestra la media y el
+  registro lo marca (`fpsVariable`). En WebM/MKV con fps variables no hay esa tabla: se usa el campo *fps*, que entonces
+  es una aproximación.
 - **Capturar** el fotograma actual, o un **rango** (desde/hasta en segundos, cada N fotogramas, o N fotogramas desde el
   actual). Cada captura guarda su origen: vídeo (SHA-256), tiempo y número de fotograma.
 - **Objetos en movimiento:** con *al capturar: seguir los puntos del fotograma anterior* (activado por defecto), al
