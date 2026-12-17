@@ -641,6 +641,8 @@ function registro() {
     vista: RP.datosVista ? RP.datosVista() : null, // navegador, ventana, densidad de pixeles, zooms y encuadres (vistas.js)
     plantilla: $("plantilla").value || null, plantillaParametros: $("plantilla").value ? plantillaParams() : null,
     comparacion: typeof ultimoRanking !== "undefined" && ultimoRanking ? { ...ultimoRanking, polaridadClara: $("textoClaro").checked } : null, exportaciones,
+    porCaracter: typeof ultimoPorCaracter !== "undefined" ? ultimoPorCaracter : null, // caracteres.js
+    zonaFotogramas: typeof ultimaZona !== "undefined" ? ultimaZona : null, // caracteres.js
     nota: "Reproducible cargando la misma fuente (mismo SHA-256; si es fotograma, el mismo video y t) y este JSON.",
   };
 }
@@ -741,7 +743,7 @@ $("ttf").onchange = async (e) => {
   await ff.load(); document.fonts.add(ff);
   const o = document.createElement("option"); o.textContent = nombre; $("fuenteTxt").appendChild(o); $("fuenteTxt").value = nombre; procesar();
 };
-const SIN_PROCESO = ["ghostQ", "mapaOpacidad", "elaCalidad", "elaAmp", "elaAuto", "degTipo", "degSigma", "degBloque", "degOx", "degOy", "degFijar", "textoClaro", "candidatos", "refControl", "refX", "refY", "archivo", "selArchivo", "histoRef", "histoLog", "histoAmbito", "ttf", "cargarJson", "selVideo", "fps", "rDesde", "rHasta", "rPaso", "nRango", "formatoExp", "calidadExp", "contenidoExp", "escalaExp", "modoConfig", "copiarGeo",
+const SIN_PROCESO = ["ghostQ", "mapaOpacidad", "elaCalidad", "elaAmp", "elaAuto", "degTipo", "degSigma", "degBloque", "degOx", "degOy", "degFijar", "textoClaro", "sinQuemados", "umbralQuemado", "candidatos", "refControl", "refX", "refY", "archivo", "selArchivo", "histoRef", "histoLog", "histoAmbito", "ttf", "cargarJson", "selVideo", "fps", "rDesde", "rHasta", "rPaso", "nRango", "formatoExp", "calidadExp", "contenidoExp", "escalaExp", "modoConfig", "copiarGeo",
   "autoSeguir", "autoApilar", "alinPila", "rParche", "rBusqueda", "nccMin"];
 document.querySelectorAll("input, select").forEach((el) => { if (!SIN_PROCESO.includes(el.id) && el.name !== "modoGeo") el.addEventListener("input", procesar); });
 // fuentes: libres (OFL, versionadas en fuentes/fuentes_libres.js) y locales opcionales
