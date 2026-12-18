@@ -10,7 +10,7 @@
   Author: Saul López
   Date:   2026-11-13
   Modified By: Saul López
-  Modified Date: 2026-11-27
+  Modified Date: 2026-12-17
 -->
 <html lang="es">
 <head>
@@ -168,6 +168,13 @@
   #histoInfo { font:11px/1.4 var(--mono); margin:0; white-space:pre; }
   #salida { image-rendering:pixelated; display:block; position:absolute; left:0; top:0; }
   video { width:100%; max-height:220px; background:var(--lienzo); border-radius:var(--radio); }
+  /* video en pantalla completa (video_pantalla.js): nativa o, si el navegador no deja, la ventana entera */
+  #barraPC { display:none; }
+  #videoMarco.pc { position:fixed; inset:0; z-index:1000; display:flex; flex-direction:column; background:#000; }
+  #videoMarco.pc video { flex:1; min-height:0; max-height:none; height:100%; object-fit:contain; border-radius:0; }
+  #videoMarco.pc #barraPC { display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:8px 10px;
+                            padding-bottom:max(8px, env(safe-area-inset-bottom)); background:var(--sup); }
+  #barraPC #btnPCSalir { margin-left:auto; }
 
   /* ---- controles ---- */
   label { display:flex; align-items:center; gap:8px; margin:4px 0; color:var(--tenue); font-size:12.5px; }
@@ -218,6 +225,17 @@
   body.sin-imagen #panel [data-requiere="imagen"] { display:none; } /* el panel muestra solo lo que sirve: metadatos */
   #incrustables:empty { display:none; }
   table.ranking td { padding:2px 4px; cursor:pointer; }
+  #vistaCaracteres .posCar { border-top:1px solid var(--borde, #333); padding:4px 0; }
+  #vistaCaracteres .cabCar { font:12px var(--mono); margin-bottom:3px; }
+  #vistaCaracteres .filaCar { display:flex; flex-wrap:wrap; gap:4px; align-items:flex-start; margin-bottom:4px; }
+  #vistaCaracteres figure { margin:0; display:flex; flex-direction:column; align-items:center; cursor:pointer; }
+  #vistaCaracteres figure.cand { flex-direction:row; flex-wrap:wrap; justify-content:center; gap:2px; max-width:none; cursor:default; }
+  #vistaCaracteres figure.cand figcaption { flex-basis:100%; text-align:center; }
+  #vistaCaracteres figure.media { cursor:default; outline:1px solid #22d3ee; }
+  #vistaCaracteres figure.sinDatos { opacity:.45; cursor:default; }
+  #vistaCaracteres figure.excluido { opacity:.35; outline:1px dashed #e05252; }
+  #vistaCaracteres figcaption { font:10px var(--mono); }
+  #tablaZona tr.mejor td { font-weight:bold; color:#4ade80; }
   .celdaChar { display:inline-block; min-width:1.2em; text-align:center; color:#fff; border-radius:3px; margin-right:1px; font:11px var(--mono); }
   ul.exportados { margin:6px 0 0; padding-left:16px; font-size:11px; color:var(--tenue); word-break:break-all; }
   .segmentado { flex-wrap:wrap; max-width:100%; }
@@ -358,11 +376,20 @@
         <summary>Video <span class="sub" id="tVideo">fot. 0 · t = 0.000 s</span></summary>
         <div class="cuerpo">
           <div class="fila"><select id="selVideo" aria-label="Video activo"></select></div>
-          <video id="video" controls muted playsinline preload="auto"></video>
+          <div id="videoMarco">
+            <video id="video" controls controlslist="nofullscreen" muted playsinline preload="auto"></video>
+            <div id="barraPC" role="toolbar" aria-label="Video en pantalla completa">
+              <button id="btnPCAnt" title="Fotograma anterior (←)">◀ 1 fot.</button><button id="btnPCSig" title="Fotograma siguiente (→)">1 fot. ▶</button>
+              <button class="primario" id="btnPCCapturar" title="Capturar el fotograma (C)">Capturar</button>
+              <span class="etiqueta" id="fotPC"></span><span class="ayuda" id="avisoPC" aria-live="polite"></span>
+              <button id="btnPCSalir" title="Salir de pantalla completa (Esc)">✕ salir</button>
+            </div>
+          </div>
           <div class="fila">
             <button id="btnFotAnt">◀ 1 fot.</button><button id="btnFotSig">1 fot. ▶</button>
             <label>fps <input type="number" id="fps" value="30" step="any" min="1"></label>
             <button class="primario" id="btnCapturar">Capturar</button>
+            <button class="chico" id="btnPantallaCompleta" title="Video en pantalla completa con navegacion por fotograma y captura">⛶ pantalla completa</button>
           </div>
           <div class="fila"><span class="etiqueta" id="fotVideo">fotograma 0 / 0</span>
             <button class="chico" id="btnDesdeAqui" title="Rango: desde el fotograma actual">⇤ desde aqui</button>
@@ -530,12 +557,18 @@
             <span id="filaMosaico" hidden><label>bloque px <input type="number" id="degBloque" value="4" min="1" max="32" style="width:4em"></label>
               <label>desfase x <input type="number" id="degOx" value="0" min="0" max="31" style="width:4em"></label><label>y <input type="number" id="degOy" value="0" min="0" max="31" style="width:4em"></label></span>
             <label title="Marcar si el texto es mas claro que su fondo (p. ej. texto blanco sobre una franja oscura)"><input type="checkbox" id="textoClaro"> texto claro sobre fondo oscuro</label>
+            <label title="Un pixel con algun canal en el umbral o por encima esta quemado: el sensor saturo y no queda forma. Se excluye de la comparacion"><input type="checkbox" id="sinQuemados" checked> excluir pixeles quemados</label>
+            <label>umbral <input type="number" id="umbralQuemado" value="250" min="200" max="255" style="width:4.5em" aria-label="Umbral de pixel quemado (0-255)"></label>
           </div>
           <div class="fila"><button id="btnAjustar">Ajustar al texto de la plantilla</button></div>
           <textarea id="candidatos" aria-label="Candidatas o patrones, una por linea" rows="3" style="width:100%" placeholder="una candidata o patron por linea: P492GZC, P4?2GZC, P49[28]GZC"></textarea>
           <div class="fila"><button class="primario" id="btnComparar">Comparar candidatas</button></div>
           <p class="ayuda" id="infoComparar"></p>
           <table class="pts ranking"><thead><tr><th>n.º</th><th>candidata</th><th>NCC</th><th>dif.</th><th>por caracter</th></tr></thead><tbody id="tablaRanking"></tbody></table>
+          <p class="ayuda">Por caracter: con el texto aproximado en la plantilla (y, si se quiere, un patron en la 1.a linea de candidatas), prueba cada posicion por separado en este fotograma y en los del mismo video con geometria, solo con los pixeles de ese caracter que no estan quemados.</p>
+          <div class="fila"><button id="btnPorCaracter">Analizar por caracter</button></div>
+          <p class="ayuda" id="infoCaracteres"></p>
+          <div id="vistaCaracteres"></div>
         </div>
       </details>
       <details class="bloque" id="bloqueApilado" data-requiere="imagen">
@@ -558,6 +591,10 @@
           </div>
           <p class="ayuda" id="infoSR"></p>
           <p class="ayuda" id="infoSeguir"></p>
+          <div class="fila"><button id="btnMedirZona" title="Nitidez y pixeles quemados dentro de las esquinas de cada fotograma del mismo video">Medir la zona en los fotogramas</button>
+            <button id="btnMejorFot" title="El mas nitido entre los que tienen como mucho un 20 % de la zona quemada">Ir al mejor fotograma</button></div>
+          <p class="ayuda" id="infoZona"></p>
+          <table class="pts ranking" id="tablaZonaT" hidden><thead><tr><th>fot.</th><th>nitidez</th><th>% quemado</th><th></th></tr></thead><tbody id="tablaZona"></tbody></table>
           <div class="fila"><button id="btnApilar">Anadir actual</button><button id="btnApilarTodos">Anadir todos</button>
             <label><input type="checkbox" id="verPila"> ver apilado</label><button id="btnVaciar">Vaciar</button></div>
         </div>
@@ -634,7 +671,9 @@
 <script src="js/app.js"></script>
 <script src="js/control.js"></script>
 <script src="js/sintesis.js"></script>
+<script src="js/zona.js"></script>
 <script src="js/comparar.js"></script>
+<script src="js/caracteres.js"></script>
 <script src="js/integridad.js"></script>
 <script src="js/mapas.js"></script>
 <script src="js/clonado.js"></script>
@@ -647,6 +686,7 @@
 <script src="js/ayuda_contenido.js"></script>
 <script src="js/superres.js"></script>
 <script src="js/apilado.js"></script>
+<script src="js/video_pantalla.js"></script>
 <script src="js/interfaz.js"></script>
 <script src="js/version.js"></script>
 </body>

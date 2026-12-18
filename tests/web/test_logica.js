@@ -4,7 +4,7 @@
 // Author: Saul López
 // Date:   2026-11-13
 // Modified By:   Saul López
-// Modified Date: 2026-11-19
+// Modified Date: 2026-12-17
 // -----------------------------------------------------------------------------
 "use strict";
 const fs = require("fs"), path = require("path"), { spawnSync } = require("child_process");
@@ -19,6 +19,7 @@ require("../../tools/web/js/exportar.js");
 require("../../tools/web/js/referencias.js");
 require("../../tools/web/js/hipotesis.js");
 require("../../tools/web/js/sintesis.js");
+require("../../tools/web/js/zona.js");
 require("../../tools/web/js/hashes.js");
 require("../../tools/web/js/integridad.js");
 require("../../tools/web/js/mapas.js");
@@ -293,6 +294,43 @@ ok(fr && Math.abs(fr.aspecto - 2) < 1e-9 && fr.f === null, `aspectoEstimado fron
 ok(RP.expandirPatron("P12?BCD").total === 10 && RP.expandirPatron("P123BC?").total === 21, "patron GT: ? en digito = 10, en letra = 21 consonantes");
 ok(RP.expandirPatron("?123BCD").lista.join() === "P123BCD,C123BCD,A123BCD,U123BCD,O123BCD,M123BCD", "patron GT: ? en prefijo = prefijos de 1 letra");
 ok(RP.expandirPatron("CC12?BCD").total === 10 && RP.expandirPatron("p 1[38]3-bcd").lista.join() === "P133BCD,P183BCD", "patron: prefijo de 2 letras, conjuntos [..], minusculas y separadores");
+// zona de la placa: nitidez y quemado dentro del poligono; mejor fotograma
+{ const W = 40, H = 30, img = (f) => { const d = new Uint8ClampedArray(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = f(x, y), o = (y * W + x) * 4; d[o] = d[o + 1] = d[o + 2] = v; d[o + 3] = 255; } return d; };
+  const Z = [[5, 5], [35, 5], [35, 25], [5, 25]];
+  const nitida = img((x) => (x % 4 < 2 ? 40 : 200)), borrosa = img((x) => 120 + 30 * Math.sin(x / 3)), quemada = img((x, y) => (y < 15 ? 255 : x % 4 < 2 ? 40 : 200));
+  const fuera = img((x) => (x < 5 || x > 35 ? (x % 2 ? 0 : 255) : 120)); // textura solo fuera de la zona
+  const mn = RP.medirZona(nitida, W, H, Z), mb = RP.medirZona(borrosa, W, H, Z), mq = RP.medirZona(quemada, W, H, Z), mf = RP.medirZona(fuera, W, H, Z);
+  ok(mn.px === 600 && mn.nitidez > 100 * mb.nitidez && mn.quemado === 0, `zona: nitida ${mn.nitidez.toFixed(0)} >> borrosa ${mb.nitidez.toFixed(1)} (${mn.px} px)`);
+  ok(Math.abs(mq.quemado - 1 / 2) < 0.04, `zona: quemado medido ${mq.quemado.toFixed(3)} (mitad)`);
+  ok(mf.nitidez < 1e-6, `zona: la textura de fuera no cuenta (${mf.nitidez})`);
+  ok(RP.mejorFotograma([mb, mq, mn]) === 2 && RP.mejorFotograma([mb, { ...mq, nitidez: 1e9 }]) === 0, "mejor fotograma: el mas nitido con <= 20 % quemado, aunque otro quemado sea mas nitido");
+  ok(RP.mejorFotograma([{ px: 9, nitidez: 9, quemado: 0.9 }, { px: 9, nitidez: 1, quemado: 0.5 }]) === 1 && RP.mejorFotograma([{ px: 0 }]) === -1, "mejor fotograma: sin limpios, el menos quemado; sin zona, -1"); }
+// por posicion: GT por defecto; el patron manda si tiene la longitud del texto base
+{ const g = RP.opcionesPorPosicion("P838PXN");
+  ok(g.length === 7 && g[0].join("") === "PCAUOM" && g[1].length === 10 && g[4].length === 21 && g[6].includes("X") && !g[6].includes("A"), "por posicion: GT (prefijo, 3 digitos, 3 consonantes)");
+  const q = RP.opcionesPorPosicion("P 838 PXN", "P[38]3[08]?[KX]N");
+  ok(q.map((o) => o.join("")).join("|") === "P|38|3|08|BCDFGHJKLMNPQRSTVWXYZ|KX|N", "por posicion: patron de la misma longitud");
+  ok(RP.opcionesPorPosicion("P838PXN", "P83").length === 7 && RP.opcionesPorPosicion("CC123BCD")[0].join("") === "C" && RP.opcionesPorPosicion("CC123BCD")[1].join("") === "C",
+    "por posicion: patron de otra longitud se ignora; prefijo de 2 letras se conserva"); }
+// pixeles quemados: bloque quemado si mas de la mitad tiene algun canal >= umbral
+{ const W = 4, d = new Uint8ClampedArray(W * 2 * 4).fill(100);
+  const q = (x, y, c) => { d[(y * W + x) * 4 + c] = 255; };
+  q(0, 0, 0); q(1, 0, 2); q(0, 1, 1);           // bloque (0,0) de 2x2: 3 de 4 quemados
+  q(2, 0, 0);                                    // bloque (1,0): 1 de 4 -> util
+  const u1 = RP.bloquesUtiles(d, W, 0, 0, 4, 2, 1, 250), u2 = RP.bloquesUtiles(d, W, 0, 0, 2, 1, 2, 250);
+  ok([...u1].join("") === "00010111" && [...u2].join("") === "01", `bloques utiles: por pixel ${[...u1].join("")}, en 2x2 ${[...u2].join("")}`);
+  ok([...RP.bloquesUtiles(d, W, 0, 0, 4, 2, 1, 256)].every((v) => v === 1), "bloques utiles: umbral por encima de 255 no quema nada"); }
+// agregado por caracter: media, votos, margen, empate y posiciones sin datos
+{ const r = RP.agregarPorCaracter([
+    [{ A: 0.9, B: 0.5 }, null, { A: 0.7, B: 0.8 }],
+    [null, null],
+    [{ X: 0.6, Y: 0.595 }],
+    [{ X: 0.6, Y: null }],
+  ]);
+  ok(r[0].conDatos === 2 && r[0].total === 3 && r[0].ranking[0].c === "A" && Math.abs(r[0].ranking[0].ncc - 0.8) < 1e-9 && r[0].ranking[0].votos === 1 && r[0].ranking[1].votos === 1
+    && Math.abs(r[0].margen - 0.15) < 1e-9 && !r[0].empate, "por caracter: media sobre fotogramas con datos, votos y margen");
+  ok(r[1].conDatos === 0 && r[1].ranking.length === 0 && r[1].margen === null, "por caracter: posicion sin datos en ningun fotograma");
+  ok(r[2].empate && r[3].ranking.length === 1 && r[3].ranking[0].votos === 1, "por caracter: empate con margen < 0.01; NCC nula no cuenta"); }
 const tr = RP.expandirPatron("P???BCD", 50); ok(tr.total === 1000 && tr.lista.length === 50 && tr.truncado, "patron truncado al maximo");
 // integracion en pixeles de la camara y degradacion
 const Hid = [1, 0, 0, 0, 1, 0, 0, 0, 1], t4 = new Float32Array(16); t4[5] = 1;

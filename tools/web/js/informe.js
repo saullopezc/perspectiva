@@ -8,7 +8,7 @@
 // Author: Saul López
 // Date:   2026-11-16
 // Modified By:   Saul López
-// Modified Date: 2026-11-19
+// Modified Date: 2026-12-17
 // -----------------------------------------------------------------------------
 "use strict";
 
@@ -95,6 +95,19 @@ async function generarInforme() {
       S.push(`<h2>Comparacion por sintesis</h2><p>${c.candidatas} candidatas${c.truncado ? " (truncadas)" : ""} · degradacion <code>${escHtml(JSON.stringify(c.modelo))}</code> · texto ${c.polaridadClara ? "claro" : "oscuro"}. Resultado: ${escHtml($("infoComparar").textContent)}</p>`
         + tablaHtml(["#", "candidata", "NCC", "diferencia con la 1.a", "NCC por caracter"], c.top.map((x, i) => [i + 1, `<b>${escHtml(x.txt)}</b>`, x.ncc.toFixed(4), i ? x.delta.toFixed(4) : "",
           escHtml((x.chars || []).map((ch) => `${ch.c}:${ch.ncc === null ? "-" : ch.ncc.toFixed(2)}`).join(" "))])));
+    }
+    if (r.porCaracter) {
+      const c = r.porCaracter;
+      S.push(`<h2>Comparacion por caracter</h2><p>Texto base «${escHtml(c.base)}» · ${c.fotogramas.length} fotograma(s) · quemados ${c.quemados.excluir ? `excluidos (>= ${c.quemados.umbral})` : "incluidos"}. ${escHtml(c.nota)}</p>`
+        + tablaHtml(["posicion", "fotogramas con datos", "candidatas (NCC media · votos)", "margen", "sin datos / excluidos"], c.posiciones.map((p) => [p.posicion, `${p.conDatos} de ${p.total}`,
+          escHtml(p.ranking.slice(0, 5).map((x) => `${x.c} ${x.ncc.toFixed(3)} · ${x.votos}`).join("  |  ")), p.margen === null ? "" : p.empate ? `EMPATE ${p.margen.toFixed(3)}` : p.margen.toFixed(3),
+          escHtml([...p.sinDatos.map((f) => `${f} sin datos`), ...p.excluidosPorUsuario.map((f) => `${f} excluido`)].join(", "))]))
+        + ($("vistaCaracteres").childElementCount ? imgHtml(lienzoVistaCaracteres(), "por posicion: pixeles de cada fotograma (rojo = quemado), su media y las candidatas (glifo superpuesto y degradada)", 1200, 2400) : ""));
+    }
+    if (r.zonaFotogramas) {
+      const z = r.zonaFotogramas;
+      S.push(`<h2>Zona en los fotogramas</h2><p>Nitidez (varianza del laplaciano) y pixeles quemados (>= ${z.umbral}) dentro de las esquinas. Mejor: ${z.mejor ? escHtml(String(z.mejor.fotograma ?? z.mejor.fuente)) : "ninguno"} (el mas nitido con <= ${Math.round(z.maxQuemado * 100)} % quemado).</p>`
+        + tablaHtml(["fotograma", "nitidez", "% quemado"], z.fotogramas.map((f) => [escHtml(String(f.fotograma ?? f.fuente)), f.nitidez.toFixed(1), (100 * f.quemado).toFixed(1)])));
     }
     // integridad
     const integ = $("integInfo").textContent;
